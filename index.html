@@ -19,40 +19,118 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港 · 追逐战</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · 原型 v0.2（跑动先行，后续逐步加能力）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.3 原图复刻版（桥体/人物均为原图像素，动画待后期生成）</p>
 </div>
 <script>
 'use strict';
-/* ================= 落日海港追逐战 · 原型 v0.2 =================
-   画风：参考「落日海港追逐战」——日落海面 + 木栈桥 + 剪影小人
-   本版只实现：向左 / 向右移动（手感优先），世界与镜头已就绪
-   ================================================================ */
+/* ==================================================================
+   落日海港追逐战 · v0.3 原图复刻版
+   - 桥体：参考图左格干净段（x890-1090）原图像素镜像平铺，一丝不改
+   - 主角：参考图右格跑步小人抠图（平移移动，无动画，动画后期生成）
+   - 尸群：参考图左格尸群整团抠图，跟在身后
+   - 坐标体系：整帧按原图 713 高等比缩放，素材全部按原始 y 贴回
+   ================================================================== */
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
+const IMG_H = 713;                 // 参考图原高
+let SC = 1, VIEWW = 0;             // 缩放系数与视口宽（原图坐标）
 function resize(){
   W = innerWidth; H = innerHeight;
   cv.width = W * DPR; cv.height = H * DPR;
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  SC = H / IMG_H;
+  VIEWW = W / SC;
 }
 addEventListener('resize', resize);
 resize();
 
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
-const rand  = (a, b) => a + Math.random() * (b - a);
 
-/* ---------------- 可调参数（后续迭代都改这里） ---------------- */
+/* 天空底色：逐行取自原图贴条边缘（x872-882 与 x1078-1088 的平均），保证羽化无缝 */
+const SKY_BASE = [
+  [0.0, "rgb(176,91,106)"],
+  [0.025, "rgb(178,92,104)"],
+  [0.05, "rgb(182,92,102)"],
+  [0.075, "rgb(186,93,101)"],
+  [0.1, "rgb(189,95,100)"],
+  [0.125, "rgb(194,97,100)"],
+  [0.15, "rgb(196,99,99)"],
+  [0.175, "rgb(199,102,97)"],
+  [0.2, "rgb(202,104,95)"],
+  [0.225, "rgb(205,106,94)"],
+  [0.25, "rgb(209,109,93)"],
+  [0.275, "rgb(212,112,93)"],
+  [0.3, "rgb(213,115,91)"],
+  [0.325, "rgb(170,98,91)"],
+  [0.35, "rgb(218,121,88)"],
+  [0.375, "rgb(222,125,88)"],
+  [0.4, "rgb(225,127,87)"],
+  [0.425, "rgb(228,130,86)"],
+  [0.45, "rgb(231,133,85)"],
+  [0.475, "rgb(234,136,85)"],
+  [0.5, "rgb(222,132,85)"],
+  [0.525, "rgb(212,127,83)"],
+  [0.55, "rgb(240,149,82)"],
+  [0.575, "rgb(241,153,84)"],
+  [0.6, "rgb(242,156,84)"],
+  [0.625, "rgb(243,158,84)"],
+  [0.65, "rgb(243,161,84)"],
+  [0.675, "rgb(244,165,85)"],
+  [0.7, "rgb(245,169,88)"],
+  [0.725, "rgb(245,171,88)"],
+  [0.75, "rgb(245,172,89)"],
+  [0.775, "rgb(250,202,125)"],
+  [0.8, "rgb(234,137,99)"],
+  [0.825, "rgb(225,128,105)"],
+  [0.85, "rgb(216,122,110)"],
+  [0.875, "rgb(207,116,113)"],
+  [0.9, "rgb(202,114,116)"],
+  [0.925, "rgb(196,113,118)"],
+  [0.95, "rgb(192,114,121)"],
+  [0.975, "rgb(185,112,121)"],
+  [1.0, "rgb(182,111,122)"],
+];
+
+/* ---------------- 可调参数 ---------------- */
 const CFG = {
-  worldW: 6000,     // 栈桥总长（px）
-  speed: 350,       // 最大跑速
-  accel: 2400,      // 加速度
-  fric: 2000,       // 摩擦减速
-  camLead: 70,      // 镜头朝向前方偏移
-  postGap: 300,     // 桥墩间距
-  lampGap: 1100,    // 路灯间距
+  worldW: 6000,     // 栈桥总长（原图坐标 px）
+  speed: 340,       // 最大跑速
+  accel: 2300,      // 加速度
+  fric: 1900,       // 摩擦减速
+  camLead: 60,      // 镜头朝向前方偏移
+  tileW: 200,       // 桥体平铺块宽（原图像素）
+  lampGap: 950,     // 路灯间距
+  hordeGap: 150,    // 尸群前沿与主角的间距
 };
+
+/* ---------------- 素材 ---------------- */
+const ASSETS = ['sky_strip.png','pier_tile.png','pier_end.png','city_patch.png',
+                'sprite_lamp.png','sprite_horde.png','sprite_runner_raw.png'];
+const IMG = {};
+let loaded = 0;
+const ready = new Promise((res, rej) => {
+  for (const f of ASSETS) {
+    const im = new Image();
+    im.onload = () => { if (++loaded === ASSETS.length) res(); };
+    im.onerror = () => rej(new Error('素材加载失败: ' + f));
+    im.src = 'assets/' + f;
+    IMG[f.replace('.png','')] = im;
+  }
+});
+
+/* 主角水平翻转版（向左时用） */
+function flipImage(im){
+  const c = document.createElement('canvas');
+  c.width = im.width; c.height = im.height;
+  const cc = c.getContext('2d');
+  cc.translate(im.width, 0); cc.scale(-1, 1);
+  cc.drawImage(im, 0, 0);
+  return c;
+}
+/* 尸群翻转版 */
+let runnerFlip = null, hordeFlip = null;
 
 /* ---------------- 输入 ---------------- */
 const key = { l: false, r: false };
@@ -65,481 +143,179 @@ addEventListener('keyup', e => {
   if (e.code === 'ArrowRight' || e.code === 'KeyD') key.r = false;
 });
 
-/* ---------------- 玩家 ---------------- */
-const P = { x: 500, vx: 0, dir: 1, ph: 0, mov: false };
-window.__P = P; // 供自动化测试读取
+/* ---------------- 状态 ---------------- */
+const P = { x: 500, vx: 0, dir: 1 };       // 主角（原图坐标）
+window.__P = P;
+const horde = { x: P.x - CFG.hordeGap - 672, side: 1 };  // 尸群左缘（世界坐标）与当前朝向
+let camX = 0, tPrev = performance.now(), T = 0;
 
-/* ---------------- 身后追击的僵尸人群 ---------------- */
-const ZCOL = ['#2e4a44', '#513a52', '#3a4a62', '#5a4030', '#464a58', '#614451', '#35505e'];
-const zombies = [];
-(function(){
-  let off = 90;
-  for (let i = 0; i < 26; i++) {
-    off += rand(34, 80);
-    zombies.push({
-      off, x: P.x - off,
-      sc: rand(0.88, 1.14),
-      col: ZCOL[i % ZCOL.length],
-      ph: rand(0, Math.PI * 2),
-      sp: rand(5.2, 8.2),
-      bob: rand(0, Math.PI * 2),
-    });
-  }
-})();
-
-/* ---------------- 海面波光（预生成，归一化坐标） ---------------- */
+/* 海面波光（预生成） */
 const glitter = [];
-for (let i = 0; i < 110; i++) {
-  glitter.push({ n: Math.pow(Math.random(), 1.7), dx: Math.random() - 0.5, tw: rand(1.5, 4), ph: rand(0, 6.28) });
-}
-const frontSparkle = [];
-for (let i = 0; i < 46; i++) frontSparkle.push({ u: Math.random(), v: Math.random(), tw: rand(1.5, 4), ph: rand(0, 6.28) });
-
-/* ---------------- 飞鸟 ---------------- */
+for (let i = 0; i < 90; i++) glitter.push({ n: Math.pow(Math.random(), 1.6), dx: Math.random() - 0.5, tw: 1.5 + Math.random() * 3, ph: Math.random() * 6.28 });
+/* 飞鸟 */
 const birds = [];
-for (let i = 0; i < 6; i++) birds.push({ u: Math.random() * 1.6, v: rand(0.06, 0.22), s: rand(0.6, 1.1), fl: rand(2, 4) });
-
-/* ---------------- 云 ---------------- */
-const clouds = [];
-for (let i = 0; i < 5; i++) clouds.push({ u: Math.random(), v: rand(0.10, 0.34), w: rand(120, 300), h: rand(10, 22) });
-
-/* ---------------- 城市剪影（可平铺循环） ---------------- */
-const buildings = [];
-(function(){
-  let bx = 0;
-  while (bx < 1600) {
-    const bw = rand(24, 60), bh = rand(12, 42);
-    buildings.push({ x: bx, w: bw, h: bh, stack: Math.random() < 0.12 });
-    bx += bw + rand(4, 14);
-  }
-})();
+for (let i = 0; i < 5; i++) birds.push({ u: Math.random() * 1.6, v: 0.05 + Math.random() * 0.14, s: 0.6 + Math.random() * 0.5, fl: 2 + Math.random() * 2 });
 
 /* ================= 主循环 ================= */
-let tPrev = performance.now(), T = 0, camX = 0;
 function tick(now){
   const dt = Math.min(0.05, (now - tPrev) / 1000);
   tPrev = now; T += dt;
 
-  /* --- 移动（本版核心） --- */
+  /* 移动（平移，无动画） */
   const ax = (key.r ? 1 : 0) - (key.l ? 1 : 0);
-  if (ax !== 0) {
-    P.vx += ax * CFG.accel * dt;
-    P.dir = ax;
-    P.mov = true;
-  } else {
+  if (ax !== 0) { P.vx += ax * CFG.accel * dt; P.dir = ax; }
+  else {
     const f = CFG.fric * dt;
-    if (Math.abs(P.vx) <= f) { P.vx = 0; P.mov = false; }
-    else P.vx -= Math.sign(P.vx) * f;
+    if (Math.abs(P.vx) <= f) P.vx = 0; else P.vx -= Math.sign(P.vx) * f;
   }
   P.vx = clamp(P.vx, -CFG.speed, CFG.speed);
-  P.x += P.vx * dt;
-  P.x = clamp(P.x, 60, CFG.worldW - 150);
-  P.ph += Math.abs(P.vx) * dt * 0.045;
+  P.x = clamp(P.x + P.vx * dt, 60, CFG.worldW - 160);
 
-  /* --- 镜头：略朝面向方向偏移，平滑跟随 --- */
-  const target = clamp(P.x + P.dir * CFG.camLead - W * 0.5, 0, CFG.worldW - W);
+  /* 镜头 */
+  const target = clamp(P.x + P.dir * CFG.camLead - VIEWW / 2, 0, CFG.worldW - VIEWW);
   camX += (target - camX) * Math.min(1, dt * 4);
 
-  /* --- 僵尸人群永远在身后追赶 --- */
-  for (const z of zombies) {
-    z.ph += dt * z.sp;
-    z.x += ((P.x - z.off) - z.x) * Math.min(1, dt * 0.9);
-  }
+  /* 尸群追赶：永远在主角移动反方向的后方；换向时直接瞬移到另一侧，避免穿过主角 */
+  const hx = P.dir === 1 ? P.x - CFG.hordeGap - 672 : P.x + CFG.hordeGap;
+  if (horde.side !== P.dir) { horde.side = P.dir; horde.x = hx; }
+  else horde.x += (hx - horde.x) * Math.min(1, dt * 0.85);
 
   draw();
   requestAnimationFrame(tick);
 }
 
-/* ================= 绘制 ================= */
+/* ================= 绘制（全部为原图坐标） ================= */
 function draw(){
-  const horizonY = H * 0.42;
-  const deckY    = H * 0.645;
-  const bandH    = Math.max(34, H * 0.075);
-  const sunX = W * 0.72 - camX * 0.03;
-  const sunY = horizonY - 30;
+  const horizonY = 238;
+  const sunX = 722 - camX * 0.03;
 
-  drawSky(horizonY);
-  drawSun(sunX, sunY, horizonY);
-  drawClouds(horizonY);
-  drawBirds();
-  drawCity(horizonY);
-  drawSea(horizonY, sunX);
-  drawPier(deckY, bandH);
-  drawRailing(deckY);
-  drawFrontSparkle(deckY, bandH);
-
-  /* 僵尸人群（在玩家身后、玩家层之下） */
-  for (const z of zombies) {
-    const sx = z.x - camX;
-    if (sx < -80 || sx > W + 80) continue;
-    drawPerson(sx, deckY + Math.sin(z.bob + T * 2) * 1.5, {
-      ph: z.ph, dir: 1, sc: z.sc, mov: true, zombie: true,
-      jacket: z.col, face: '#cfe6c8',
-    });
-  }
-
-  /* 玩家 */
-  drawPerson(P.x - camX, deckY, {
-    ph: P.ph, dir: P.dir, sc: 1.08, mov: P.mov, zombie: false,
-    jacket: '#46543f', face: '#dcedd6',
-  });
-
-  drawVignette();
-}
-
-function drawSky(horizonY){
-  const g = ctx.createLinearGradient(0, 0, 0, horizonY);
-  g.addColorStop(0,   '#5d4a7d');
-  g.addColorStop(0.38,'#a06a80');
-  g.addColorStop(0.72,'#e8906a');
-  g.addColorStop(1,   '#ffd08f');
+  /* 天空+海面上段：先垫精确取色底（色标逐行取自贴条边缘），再叠原图像素贴条 */
+  let g = ctx.createLinearGradient(0, 0, 0, 320);
+  for (const [t, c] of SKY_BASE) g.addColorStop(t, c);
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, horizonY + 2);
-}
+  ctx.fillRect(0, 0, VIEWW, 320);
+  drawMirrorTiled(IMG.sky_strip, 0, 0.03, 0);
 
-function drawSun(sx, sy, horizonY){
-  const glow = ctx.createRadialGradient(sx, sy, 10, sx, sy, H * 0.30);
-  glow.addColorStop(0, 'rgba(255,214,140,0.55)');
-  glow.addColorStop(0.5,'rgba(255,170,110,0.18)');
-  glow.addColorStop(1, 'rgba(255,170,110,0)');
+  /* 太阳（位置/半径/颜色取自原图，叠加在原版天空上） */
+  const glow = ctx.createRadialGradient(sunX, 218, 8, sunX, 218, 130);
+  glow.addColorStop(0, 'rgba(254,220,130,0.5)');
+  glow.addColorStop(1, 'rgba(254,190,110,0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, horizonY + 30);
-  ctx.fillStyle = '#ffe9b0';
+  ctx.fillRect(sunX - 130, 88, 260, 152);
+  ctx.fillStyle = 'rgb(253,236,150)';
   ctx.beginPath();
-  ctx.arc(sx, sy, 26, 0, Math.PI * 2);
+  ctx.arc(sunX, 218, 27, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,220,150,0.8)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, horizonY + 1);
-  ctx.lineTo(W, horizonY + 1);
-  ctx.stroke();
-}
 
-function drawClouds(horizonY){
-  for (const c of clouds) {
-    const sx = ((c.u * 1.6 * W) - camX * 0.03 + T * 6) % (1.6 * W) - 0.3 * W;
-    const sy = c.v * horizonY;
-    ctx.fillStyle = sy < horizonY * 0.5 ? 'rgba(120,90,140,0.35)' : 'rgba(255,190,150,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, c.w / 2, c.h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(sx + c.w / 3, sy + 4, c.w / 3, c.h / 2.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawBirds(){
-  for (const b of birds) {
-    const span = 1.6 * W;
-    const raw = ((b.u * span) - camX * 0.05 - T * 14) % span;
-    const sxp = (raw < 0 ? raw + span : raw) - 0.3 * W;
-    const sy = b.v * H;
-    const flap = Math.sin(T * b.fl * 3) * 3 * b.s;
-    ctx.strokeStyle = 'rgba(50,35,60,0.85)';
-    ctx.lineWidth = 1.6 * b.s;
-    ctx.beginPath();
-    ctx.moveTo(sxp - 6 * b.s, sy - flap);
-    ctx.quadraticCurveTo(sxp, sy + 2, sxp + 6 * b.s, sy - flap);
-    ctx.stroke();
-  }
-}
-
-function drawCity(horizonY){
-  const span = 1600;
-  const sx0 = ((300 - camX * 0.15) % span + span) % span - 400;
-  const sunX = W * 0.72 - camX * 0.03; /* 城市让开太阳位置 */
-  for (let rep = 0; rep < 3; rep++) {
-    const ox = sx0 + rep * span;
-    if (ox > W || ox + span < 0) continue;
-    for (const b of buildings) {
-      const bx = ox + b.x;
-      if (bx + b.w > sunX - 100 && bx < sunX + 100) continue;
-      ctx.fillStyle = 'rgba(74,58,99,0.8)';
-      ctx.fillRect(bx, horizonY - b.h, b.w, b.h + 2);
-      if (b.stack) {
-        const stx = bx + b.w * 0.3;
-        ctx.fillRect(stx, horizonY - b.h - 9, 4, 9);
-        for (let k = 0; k < 3; k++) {
-          const cyc = (T * 10 + k * 16) % 48;
-          const py = horizonY - b.h - 12 - cyc;
-          const pa = 0.3 * (1 - cyc / 48);
-          ctx.fillStyle = 'rgba(160,140,170,' + pa.toFixed(3) + ')';
-          ctx.beginPath();
-          ctx.arc(stx + 2 + k * 3, py, 3 + k * 1.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  }
-}
-
-function drawSea(horizonY, sunX){
-  const g = ctx.createLinearGradient(0, horizonY, 0, H);
-  g.addColorStop(0,    '#e8956b');
-  g.addColorStop(0.12, '#a97a86');
-  g.addColorStop(0.35, '#6a5a96');
-  g.addColorStop(0.7,  '#43436e');
-  g.addColorStop(1,    '#333358');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, horizonY, W, H - horizonY);
-
-  /* 太阳倒映的暖色光带 */
-  const rg = ctx.createLinearGradient(sunX - 130, 0, sunX + 130, 0);
-  rg.addColorStop(0, 'rgba(255,180,110,0)');
-  rg.addColorStop(0.5, 'rgba(255,180,110,0.22)');
-  rg.addColorStop(1, 'rgba(255,180,110,0)');
-  ctx.fillStyle = rg;
-  ctx.fillRect(sunX - 130, horizonY, 260, H - horizonY);
-
-  /* 波光 */
+  /* 波光（原图同色系，带闪烁） */
   for (const s of glitter) {
-    const y = horizonY + 8 + s.n * (H - horizonY - 14);
-    const colW = 24 + s.n * 300;
-    const sx = sunX + s.dx * colW;
+    const y = horizonY + 6 + s.n * (316 - horizonY);
+    const sx = sunX + s.dx * (24 + s.n * 260);
     const tw = 0.5 + 0.5 * Math.sin(T * s.tw + s.ph);
-    const len = (5 + s.n * 34) * (0.5 + tw * 0.5);
-    ctx.strokeStyle = 'rgba(255,214,150,' + (0.12 + tw * 0.3).toFixed(3) + ')';
-    ctx.lineWidth = 1.4 + s.n * 1.6;
+    const len = (5 + s.n * 36) * (0.4 + tw * 0.6);
+    ctx.strokeStyle = 'rgba(255,228,160,' + (0.10 + tw * 0.35).toFixed(3) + ')';
+    ctx.lineWidth = 1.3 + s.n * 1.6;
     ctx.beginPath();
     ctx.moveTo(sx - len / 2, y);
     ctx.lineTo(sx + len / 2, y);
     ctx.stroke();
   }
-}
 
-function drawPier(deckY, bandH){
-  /* 桥墩 + 交叉撑（画在桥面之下、海水之上） */
-  const k0 = Math.floor((camX - 100) / CFG.postGap);
-  const k1 = Math.ceil((camX + W - 100) / CFG.postGap);
-  for (let k = k0; k <= k1; k++) {
-    const sx = 100 + k * CFG.postGap - camX;
-    ctx.fillStyle = '#5e4430';
-    ctx.fillRect(sx - 7, deckY + bandH - 8, 14, H - deckY - bandH + 8);
-    ctx.fillStyle = '#4a3524';
-    ctx.fillRect(sx + 3, deckY + bandH - 8, 4, H - deckY - bandH + 8);
-  }
-  ctx.lineWidth = 5;
-  for (let k = k0; k < k1; k++) {
-    const x1 = 100 + k * CFG.postGap - camX + 7;
-    const x2 = 100 + (k + 1) * CFG.postGap - camX - 7;
-    if (x2 < -50 || x1 > W + 50) continue;
-    ctx.strokeStyle = 'rgba(74,53,36,0.9)';
-    ctx.beginPath(); ctx.moveTo(x1, deckY + bandH + 6); ctx.lineTo(x2, H - 4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x2, deckY + bandH + 6); ctx.lineTo(x1, H - 4); ctx.stroke();
-  }
-
-  /* 桥面（木板横带） */
-  ctx.fillStyle = '#a87848';
-  ctx.fillRect(0, deckY, W, bandH);
-  ctx.fillStyle = '#c99a66';
-  ctx.fillRect(0, deckY, W, 3);
-  ctx.fillStyle = 'rgba(90,60,35,0.55)';
-  for (let r = 1; r <= 3; r++) {
-    ctx.fillRect(0, deckY + (bandH * r) / 4, W, 1.6);
-  }
-  /* 竖向板缝 */
-  ctx.fillStyle = 'rgba(120,82,50,0.5)';
-  const seam0 = Math.floor(camX / 46) * 46;
-  for (let sx = seam0 - camX; sx < W; sx += 46) {
-    ctx.fillRect(sx, deckY + 3, 1.6, bandH - 4);
-  }
-  ctx.fillStyle = 'rgba(60,38,22,0.35)';
-  ctx.fillRect(0, deckY + bandH - 5, W, 5);
-
-  /* 桥的尽头（右端断口，像参考图第二格） */
-  const endX = CFG.worldW - 120 - camX;
-  if (endX > -60 && endX < W + 60) {
-    ctx.fillStyle = '#5e4430';
-    ctx.fillRect(endX - 4, deckY - 4, 8, bandH + 8);
-    ctx.fillStyle = '#333358';
-    ctx.fillRect(endX + 4, deckY, W - endX + 60, bandH);
-  }
-}
-
-function drawRailing(deckY){
-  /* 远侧栏杆 + 路灯（画在人物身后） */
-  ctx.fillStyle = '#6b4a30';
-  const r0 = Math.floor((camX - 60) / 120);
-  const r1 = Math.ceil((camX + W + 60) / 120);
-  for (let k = r0; k <= r1; k++) {
-    const wx = k * 120;
-    if (wx > CFG.worldW - 130) continue;
-    const sx = wx - camX;
-    ctx.fillRect(sx - 3, deckY - 56, 6, 58);
-  }
-  const endWX = CFG.worldW - 122 - camX;
-  if (endWX > -60 && endWX < W + 60) {
-    /* 尽头横栏封口 */
-    ctx.fillRect(endWX - 3, deckY - 56, 6, 58);
-    ctx.fillRect(endWX - 3, deckY - 56, 10, 6);
-  }
-  ctx.fillStyle = '#7a5638';
-  ctx.fillRect(0, deckY - 56, W, 5);
-  ctx.fillStyle = 'rgba(107,74,48,0.85)';
-  ctx.fillRect(0, deckY - 30, W, 3.5);
-
-  /* NO DIVING 警示牌 */
-  const signX = 3350 - camX;
-  if (signX > -80 && signX < W + 80) {
-    ctx.fillStyle = '#6b4a30';
-    ctx.fillRect(signX - 2, deckY - 58, 5, 60);
-    ctx.fillStyle = '#ece5d2';
-    ctx.strokeStyle = '#c25036';
-    ctx.lineWidth = 2;
+  /* 飞鸟 */
+  for (const b of birds) {
+    const span = 1.6 * VIEWW;
+    const raw = ((b.u * span) - camX * 0.05 - T * 12) % span;
+    const sx = (raw < 0 ? raw + span : raw) - 0.3 * VIEWW;
+    const sy = b.v * IMG_H;
+    const flap = Math.sin(T * b.fl * 3) * 3 * b.s;
+    ctx.strokeStyle = 'rgba(60,40,55,0.8)';
+    ctx.lineWidth = 1.6 * b.s;
     ctx.beginPath();
-    const ty = deckY - 76;
-    ctx.moveTo(signX, ty - 14);
-    ctx.lineTo(signX + 15, ty + 12);
-    ctx.lineTo(signX - 15, ty + 12);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#c25036';
-    ctx.fillRect(signX - 1.5, ty - 4, 3, 8);
-    ctx.fillRect(signX - 1.5, ty + 6, 3, 3);
+    ctx.moveTo(sx - 6 * b.s, sy - flap);
+    ctx.quadraticCurveTo(sx, sy + 2, sx + 6 * b.s, sy - flap);
+    ctx.stroke();
   }
 
-  /* 路灯 */
-  const l0 = Math.floor((camX - 700) / CFG.lampGap);
-  const l1 = Math.ceil((camX + W) / CFG.lampGap);
+  /* 城市剪影（原图贴片，视差 0.15，重复） */
+  drawPatchRepeat(IMG.city_patch, 40, 178, 0.15, 1500);
+
+  /* 路灯（画在桥体层后面：灯杆下半段被栏杆/桥面自然遮挡，与原图遮挡关系一致） */
+  const l0 = Math.max(0, Math.floor((camX - 200) / CFG.lampGap));
+  const l1 = Math.ceil((camX + VIEWW) / CFG.lampGap);
   for (let k = l0; k <= l1; k++) {
-    const wx = 700 + k * CFG.lampGap;
+    const wx = 758 + k * CFG.lampGap;
     if (wx > CFG.worldW - 200) continue;
-    const sx = wx - camX;
-    if (sx < -100 || sx > W + 100) continue;
-    const topY = deckY - 158;
-    ctx.strokeStyle = '#3a3128';
-    ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.moveTo(sx, deckY); ctx.lineTo(sx, topY + 10); ctx.stroke();
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(sx, topY + 10); ctx.quadraticCurveTo(sx + 4, topY, sx + 22, topY); ctx.stroke();
-    const lampX = sx + 24, lampY = topY + 8;
-    const glow = ctx.createRadialGradient(lampX, lampY, 4, lampX, lampY, 95);
-    glow.addColorStop(0, 'rgba(255,214,150,0.5)');
-    glow.addColorStop(1, 'rgba(255,214,150,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(lampX - 95, lampY - 95, 190, 190);
-    ctx.fillStyle = '#ffe2a8';
-    ctx.beginPath();
-    ctx.ellipse(lampX, lampY, 7, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#3a3128';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(lampX, lampY, 7, 10, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.drawImage(IMG.sprite_lamp, wx - 36 - camX, 132);
+  }
+
+  /* 桥体：原图像素镜像平铺（偶数块正向 / 奇数块镜像，边缘天然无缝） */
+  const capEdge = CFG.worldW - 120;
+  drawMirrorTiled(IMG.pier_tile, 320, 1, capEdge - camX);
+
+  /* 桥尽头断口（原图像素） */
+  const capX = capEdge - 21 - camX;
+  if (capX > -100 && capX < VIEWW + 40) ctx.drawImage(IMG.pier_end, capX, 316);
+
+  /* 尸群（整团原图抠图） */
+  const hordeScreenX = horde.x - camX;
+  if (P.dir === 1) {
+    if (hordeScreenX > -720 && hordeScreenX < VIEWW) ctx.drawImage(IMG.sprite_horde, hordeScreenX, 250);
+  } else {
+    if (hordeScreenX < VIEWW + 720 && hordeScreenX > -40) ctx.drawImage(hordeFlip, hordeScreenX, 250);
+  }
+
+  /* 主角（原图抠图，平移无动画；向左时翻转） */
+  const psx = P.x - 60 - camX;
+  if (P.dir === 1) ctx.drawImage(IMG.sprite_runner_raw, psx, 250);
+  else ctx.drawImage(runnerFlip, psx, 250);
+
+  /* 暗角 */
+  const vg = ctx.createRadialGradient(VIEWW / 2, IMG_H * 0.5, IMG_H * 0.45, VIEWW / 2, IMG_H * 0.5, IMG_H * 0.95);
+  vg.addColorStop(0, 'rgba(40,20,50,0)');
+  vg.addColorStop(1, 'rgba(30,15,40,0.26)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, VIEWW, IMG_H);
+}
+
+/* 带视差的镜像平铺绘制 */
+function drawMirrorTiled(im, y, par, capLimitX){
+  const w = im.width;
+  const shift = camX * par;
+  const k0 = Math.floor(shift / w) - 1;
+  const k1 = Math.ceil((shift + VIEWW) / w) + 1;
+  for (let k = k0; k <= k1; k++) {
+    const sx = k * w - shift;
+    if (capLimitX && sx > capLimitX - 30) break;
+    if (sx + w < -20) continue;
+    ctx.drawImage((k % 2 === 0) ? im : flipCache(im), sx, y);
+  }
+}
+/* 带视差的贴片重复绘制 */
+function drawPatchRepeat(im, baseX, y, par, gap){
+  const shift = camX * par;
+  const k0 = Math.floor((shift - baseX - im.width) / gap);
+  const k1 = Math.ceil((shift - baseX + VIEWW) / gap);
+  for (let k = k0; k <= k1; k++) {
+    const sx = baseX + k * gap - shift;
+    if (sx > VIEWW || sx + im.width < 0) continue;
+    ctx.drawImage(im, sx, y);
   }
 }
 
-function drawFrontSparkle(deckY, bandH){
-  /* 前景水面碎光（画在桥墩之上，制造层次） */
-  for (const s of frontSparkle) {
-    const raw = ((s.u * 1.3 * W) - camX * 0.9) % (1.3 * W);
-    const x = (raw < 0 ? raw + 1.3 * W : raw) - 0.15 * W;
-    const y = deckY + bandH + 14 + s.v * (H - deckY - bandH - 20);
-    const tw = 0.5 + 0.5 * Math.sin(T * s.tw + s.ph);
-    ctx.fillStyle = 'rgba(255,214,160,' + (0.10 + tw * 0.4).toFixed(3) + ')';
-    ctx.beginPath();
-    ctx.ellipse(x, y, 3.5 + tw * 3, 1.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+/* ================= 启动 ================= */
+const _flipCacheMap = new Map();
+function flipCache(im){
+  let f = _flipCacheMap.get(im);
+  if (!f) { f = flipImage(im); _flipCacheMap.set(im, f); }
+  return f;
 }
-
-/* ------- 通用小人（玩家 & 僵尸共用骨架） ------- */
-function drawPerson(sx, footY, o){
-  const sc = o.sc || 1;
-  const hipY = -26 * sc;
-  const shoY = -44 * sc;
-  const headY = -52 * sc;
-  const ph = o.ph;
-  const bob = o.mov ? Math.sin(ph * 2) * 1.4 : Math.sin(T * 2 + sx * 0.01) * 0.8;
-
-  ctx.save();
-  ctx.translate(sx, footY + bob);
-  ctx.scale(o.dir, 1);
-  if (o.mov) ctx.rotate(0.06);
-
-  /* 腿 */
-  ctx.strokeStyle = '#23232d';
-  ctx.lineWidth = 4.6 * sc;
-  ctx.lineCap = 'round';
-  for (const s of [0, Math.PI]) {
-    let fx, fy;
-    if (o.mov) {
-      const sw = Math.sin(ph + s);
-      fx = sw * 13 * sc;
-      fy = -Math.max(0, -Math.cos(ph + s)) * 9 * sc;
-    } else {
-      fx = (s === 0 ? -5 : 6) * sc;
-      fy = 0;
-    }
-    const kneeX = fx * 0.45 + 2 * sc;
-    const kneeY = hipY * 0.5 + fy * 0.5;
-    ctx.beginPath();
-    ctx.moveTo(0, hipY);
-    ctx.quadraticCurveTo(kneeX, kneeY, fx, fy);
-    ctx.stroke();
-  }
-
-  /* 身体（外套） */
-  ctx.fillStyle = o.jacket;
-  ctx.beginPath();
-  ctx.roundRect(-6 * sc, shoY, 12 * sc, (hipY - shoY) + 5 * sc, 5 * sc);
-  ctx.fill();
-
-  /* 手臂 */
-  ctx.strokeStyle = o.jacket;
-  ctx.lineWidth = 4.2 * sc;
-  for (const s of [Math.PI, 0]) {
-    let hx, hy;
-    if (o.zombie) {
-      hx = 13 * sc + Math.sin(ph + s) * 3 * sc;
-      hy = shoY + 7 * sc + Math.cos(ph + s) * 2 * sc;
-    } else if (o.mov) {
-      hx = -Math.sin(ph + s) * 11 * sc;
-      hy = shoY + 13 * sc + Math.abs(Math.sin(ph + s)) * 2 * sc;
-    } else {
-      hx = (s === 0 ? 5 : -5) * sc;
-      hy = shoY + 15 * sc;
-    }
-    ctx.beginPath();
-    ctx.moveTo(0, shoY + 4 * sc);
-    ctx.quadraticCurveTo(hx * 0.5, shoY + 9 * sc, hx, hy);
-    ctx.stroke();
-  }
-
-  /* 头：薄荷色脸 + 深色头发 */
-  ctx.fillStyle = o.face;
-  ctx.strokeStyle = '#23232d';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(1.5 * sc, headY, 8 * sc, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#23232d';
-  ctx.beginPath();
-  ctx.arc(1.5 * sc, headY, 8 * sc, Math.PI * 0.75, Math.PI * 1.75);
-  ctx.lineTo(1.5 * sc, headY);
-  ctx.closePath();
-  ctx.fill();
-  /* 眼睛 */
-  ctx.fillStyle = '#23232d';
-  ctx.beginPath();
-  ctx.arc(5.5 * sc, headY - 1 * sc, 1.3 * sc, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-}
-
-function drawVignette(){
-  const g = ctx.createRadialGradient(W / 2, H * 0.5, H * 0.45, W / 2, H * 0.5, H * 0.95);
-  g.addColorStop(0, 'rgba(40,20,50,0)');
-  g.addColorStop(1, 'rgba(30,15,40,0.28)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-}
-
-requestAnimationFrame(t => { tPrev = t; tick(t); });
+ready.then(() => {
+  runnerFlip = flipImage(IMG.sprite_runner_raw);
+  hordeFlip = flipImage(IMG.sprite_horde);
+  requestAnimationFrame(t => { tPrev = t; tick(t); });
+}).catch(err => {
+  document.getElementById('hud').innerHTML = '<h1>素材加载失败</h1><p>' + err.message + '</p>';
+});
 </script>
 </body>
 </html>
