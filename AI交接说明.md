@@ -37,9 +37,15 @@
   3. 追加 `开发日志.md`、更新本文件第 5 节，然后 `git add -A && git commit && git push`。
   4. 纯网页聊天型 AI（无法操作本机文件）产出的代码：粘进本仓库对应文件，由任何有本机权限的 AI 提交推送——任何改动都进 Git 历史，不会丢。
 
-## 5. 当前进度（2026-12-24）
-- 已完成：原网站完整备份进 `adhd-backup/`；游戏移到根目录 `index.html`；首页顶部加「原科普站」按钮；`.github/workflows/deploy-pages.yml`（GitHub Pages Actions 部署）已备好；本地 Git 仓库已建 7 次提交（曾短暂适配 GitLab，2026-12-24 已切回 GitHub 方案）。
-- 已验证：Playwright + 无头 Chrome 实测移动、跳跃、挖矿、放方块、合成、保存/读档、游戏↔科普站互跳 0 报错。
+## 5. 当前进度（2026-12-24 v0.5）
+- 已完成：原网站完整备份进 `adhd-backup/`；整站 = 游戏《余烬之地》落日海港场景；GitHub 仓库 `nd8mhszczp-ship-it/emberfall-site`（Public），GitHub Pages Actions 自动部署，push main 即上线，线上 https://nd8mhszczp-ship-it.github.io/emberfall-site/ 。
+- v0.5（2026-12-24 17:10）：嘟总给新参考图 `assets/ref_v05.png`（960x621，含城市天际线），场景全部按它复刻：
+  - `assets/v05_sky.png`（天空+城市剪影片，鸟/云/烟已程序修补，视差0.03）、`v05_sea.png`（海面条，视差0.03）、`v05_pier.png`（栏杆+桥面+桥腿竖切段，视差1）、`v05_lamp.png`（路灯程序抠图）、`v05_runner.png`（AI matting 主角，脚底 y397）；太阳/波光/云/飞鸟代码绘制。三张切片做过循环边缘交叉淡化（消镜像平铺缝）。
+  - 关键坐标（ref_v05 体系，IMG_H=621）：地平线 y217、栏杆顶 y285、桥面边缘 y367、主角/路灯脚底 y397、太阳圆心 (620,188) r26。
+  - **修复 v0.4 遗留 bug**：`resize()` 现在必须做 `ctx.setTransform(DPR*SC,0,0,DPR*SC,0,0)`——之前没做，DPR>1 的真机上场景只画一半、跑动留残影（无头浏览器 DPR=1 测不出来）。改渲染代码时勿删这行。
+  - 旧版素材（sprite_*、pier_tile 等）与 legacy-blocks-game.html 保留在 assets/ 备用。
+- 主角跑步/转身动画帧仍待嘟总后期生成：生成后把 `assets/v05_runner.png` 换成序列帧即可（当前为单帧平移）。
+- 已验证：Playwright + 本机 Chrome（channel='chrome'，无头 shell 缓存已失效）实测左右跑动 0 报错；1440x810 截图目检全屏铺满。
 - 下一步待办（按顺序）：
   1. 嘟总注册 GitHub 账号（AI 开浏览器代填表单；密码、邮箱验证码、人机验证由嘟总自己完成；**密码不发 AI**）。
   2. 用本机 `tools/gh-cli/bin/gh auth login` 走浏览器授权，或嘟总生成 fine-grained PAT 交给 AI 配置（token 不写进任何仓库文件）。
