@@ -19,16 +19,16 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.7（原片逐帧奔跑动画）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.8（原片六原画循环+站立待机）</p>
 </div>
 <script>
 'use strict';
 /* ==================================================================
-   落日海港 · v0.7 原片逐帧版
+   落日海港 · v0.8 原片逐帧版
    - 天空/海面/桥体/水面全部代码绘制（无拼接缝、花纹永远一致）
    - 城市剪影 = 原图抠图贴片（透明背景，视差 0.03）
    - 路灯 = 原图抠图
-   - 主角 = 原视频逐帧精灵（10帧奔跑循环，AI抠图+头部对齐）
+   - 主角 = 原视频逐帧精灵（6张原画循环+AI站立待机帧）
    - 水面 = 动态波纹 + 桥腿水圈 + 腿倒影
    ================================================================== */
 const cv = document.getElementById('game');
@@ -480,11 +480,11 @@ function drawBraces(ax, bx){
 }
 
 /* ---- 主角（原视频逐帧精灵动画） ----
-   素材：run_sheet.png 5×2 格，每格 284×465，帧序 = 原片 13..22 帧（一整圈）
+   素材：run_sheet.png 4×2 格，帧 0-5 = 原片 30fps 六张原画一整圈（节奏0.2s），帧 6 = 站立待机
    锚点：格内头部基准 x=125，地面接触线 y=451；朝向右，向左时水平翻转 */
 const SPR = {
-  img: null, cw: 284, ch: 465, cols: 5, n: 10,
-  groundY: 451, anchorX: 125, fps: 30,
+  img: null, cw: 287, ch: 480, cols: 4, n: 6,
+  groundY: 441, anchorX: 146, fps: 30,
   scale: 0.4,
 };
 ready.then(() => { SPR.img = IMG['run_sheet']; });
@@ -506,7 +506,7 @@ function drawRunner(){
   if (sf > 0.02) {
     fi = Math.floor(P.animT * SPR.fps) % SPR.n;
   } else {
-    fi = 5;   /* f18 触地帧作为待机姿态 */
+    fi = 6;   /* 站立待机帧（AI 改姿生成） */
     bobY = Math.sin(T * 2.2) * 1.6;
   }
   const sx = (fi % SPR.cols) * SPR.cw, sy = Math.floor(fi / SPR.cols) * SPR.ch;
