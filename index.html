@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>落日海港追逐战 · 余烬之地</title>
+<title>落日海港 · 余烬之地</title>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#1c1730;height:100%;}
   canvas{display:block;}
@@ -18,16 +18,16 @@
 <body>
 <canvas id="game"></canvas>
 <div id="hud">
-  <h1>落日海港 · 追逐战</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.3 原图复刻版（桥体/人物均为原图像素，动画待后期生成）</p>
+  <h1>落日海港</h1>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.4（原图像素复刻，动画待后期生成）</p>
 </div>
 <script>
 'use strict';
 /* ==================================================================
-   落日海港追逐战 · v0.3 原图复刻版
+   落日海港 · v0.4 原图复刻版
    - 桥体：参考图左格干净段（x890-1090）原图像素镜像平铺，一丝不改
    - 主角：参考图右格跑步小人抠图（平移移动，无动画，动画后期生成）
-   - 尸群：参考图左格尸群整团抠图，跟在身后
+   - 天空/海面/城市剪影：参考图原始像素
    - 坐标体系：整帧按原图 713 高等比缩放，素材全部按原始 y 贴回
    ================================================================== */
 const cv = document.getElementById('game');
@@ -102,12 +102,11 @@ const CFG = {
   camLead: 60,      // 镜头朝向前方偏移
   tileW: 200,       // 桥体平铺块宽（原图像素）
   lampGap: 950,     // 路灯间距
-  hordeGap: 150,    // 尸群前沿与主角的间距
 };
 
 /* ---------------- 素材 ---------------- */
 const ASSETS = ['sky_strip.png','pier_tile.png','pier_end.png','city_patch.png',
-                'sprite_lamp.png','sprite_horde.png','sprite_runner_raw.png'];
+                'sprite_lamp.png','sprite_runner_raw.png'];
 const IMG = {};
 let loaded = 0;
 const ready = new Promise((res, rej) => {
@@ -129,8 +128,8 @@ function flipImage(im){
   cc.drawImage(im, 0, 0);
   return c;
 }
-/* 尸群翻转版 */
-let runnerFlip = null, hordeFlip = null;
+/* 主角水平翻转版（向左时用） */
+let runnerFlip = null;
 
 /* ---------------- 输入 ---------------- */
 const key = { l: false, r: false };
@@ -146,7 +145,6 @@ addEventListener('keyup', e => {
 /* ---------------- 状态 ---------------- */
 const P = { x: 500, vx: 0, dir: 1 };       // 主角（原图坐标）
 window.__P = P;
-const horde = { x: P.x - CFG.hordeGap - 672, side: 1 };  // 尸群左缘（世界坐标）与当前朝向
 let camX = 0, tPrev = performance.now(), T = 0;
 
 /* 海面波光（预生成） */
@@ -174,11 +172,6 @@ function tick(now){
   /* 镜头 */
   const target = clamp(P.x + P.dir * CFG.camLead - VIEWW / 2, 0, CFG.worldW - VIEWW);
   camX += (target - camX) * Math.min(1, dt * 4);
-
-  /* 尸群追赶：永远在主角移动反方向的后方；换向时直接瞬移到另一侧，避免穿过主角 */
-  const hx = P.dir === 1 ? P.x - CFG.hordeGap - 672 : P.x + CFG.hordeGap;
-  if (horde.side !== P.dir) { horde.side = P.dir; horde.x = hx; }
-  else horde.x += (hx - horde.x) * Math.min(1, dt * 0.85);
 
   draw();
   requestAnimationFrame(tick);
@@ -256,14 +249,6 @@ function draw(){
   const capX = capEdge - 21 - camX;
   if (capX > -100 && capX < VIEWW + 40) ctx.drawImage(IMG.pier_end, capX, 316);
 
-  /* 尸群（整团原图抠图） */
-  const hordeScreenX = horde.x - camX;
-  if (P.dir === 1) {
-    if (hordeScreenX > -720 && hordeScreenX < VIEWW) ctx.drawImage(IMG.sprite_horde, hordeScreenX, 250);
-  } else {
-    if (hordeScreenX < VIEWW + 720 && hordeScreenX > -40) ctx.drawImage(hordeFlip, hordeScreenX, 250);
-  }
-
   /* 主角（原图抠图，平移无动画；向左时翻转） */
   const psx = P.x - 60 - camX;
   if (P.dir === 1) ctx.drawImage(IMG.sprite_runner_raw, psx, 250);
@@ -311,7 +296,6 @@ function flipCache(im){
 }
 ready.then(() => {
   runnerFlip = flipImage(IMG.sprite_runner_raw);
-  hordeFlip = flipImage(IMG.sprite_horde);
   requestAnimationFrame(t => { tPrev = t; tick(t); });
 }).catch(err => {
   document.getElementById('hud').innerHTML = '<h1>素材加载失败</h1><p>' + err.message + '</p>';
