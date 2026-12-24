@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v0.9（丧尸追逐战 · 码头尽头）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.0（丧尸重制 · 码头尽头）</p>
 </div>
 <script>
 'use strict';
@@ -55,7 +55,7 @@ const CFG = {
   worldW: 6000,
   deckEnd: 5200,    // 码头尽头（甲板/栏杆到此为止）
   speed: 340,
-  hordeSpeed: 300,  // 尸群速度：比玩家慢一点点
+  hordeSpeed: 235,  // 尸群速度：明显比玩家慢（后期还要加追击事件）
   accel: 2300,
   fric: 1900,
   camLead: 60,
@@ -82,7 +82,7 @@ const C = {
 };
 
 /* ================= 素材 ================= */
-const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','horde_0.png','horde_1.png'];
+const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png'];
 const IMG = {};
 let loaded = 0;
 const ready = new Promise((res, rej) => {
@@ -146,11 +146,18 @@ window.__P = P;
 const G = { state: 'chase', hp: 10000, hpMax: 10000, hitCd: 0, flash: 0 };
 const Z = { x: P.x - 640, animT: 0 };   // 尸群前沿（世界坐标）
 window.__G = G; window.__Z = Z;
-const HORDE_FR = [
-  { img: null, bb: [0, 201, 387, 580] },    // horde_0 内容 bbox
-  { img: null, bb: [8, 192, 589, 580] },    // horde_1 内容 bbox
+const ZSPR = [
+  { img: null },   // zombie_0 秃头丧尸
+  { img: null },   // zombie_1 卷发丧尸
+  { img: null },   // zombie_2 卷发·紫灰外套（zombie_1 色相偏移变体）
 ];
-ready.then(() => { HORDE_FR[0].img = IMG.horde_0; HORDE_FR[1].img = IMG.horde_1; });
+ready.then(() => { ZSPR[0].img = IMG.zombie_0; ZSPR[1].img = IMG.zombie_1; ZSPR[2].img = IMG.zombie_2; });
+/* 3 只独立丧尸：off=距尸群前沿的世界距离（越小越靠前），spr=起始帧，s=体型缩放，phase=步态错相位 */
+const HORDE = [
+  { off: 178, spr: 2, s: 1.04, phase: 0.31 },
+  { off: 92,  spr: 1, s: 0.94, phase: 0.55 },
+  { off: 0,   spr: 0, s: 1.00, phase: 0.00 },
+];
 let camX = 0, tPrev = performance.now(), T = 0;
 
 function grad(stops, x0, y0, x1, y1){
@@ -592,20 +599,30 @@ function drawRunner(){
   ctx.restore();
 }
 
-/* ---- 尸群（原视频逐帧，两帧涌动循环） ----
-   素材内容底边贴地面线 y399，前沿（右缘）对齐 H.x */
+/* ---- 尸群（3 只独立丧尸：秃头+卷发两种角色，AI 生成+白底洪泛抠图） ----
+   素材 zombie_0/1 已裁到内容 bbox，脚底=底边；每只锁定角色不换脸，
+   步态=两相位机械踉跄（前倾摆动+身体下沉），僵硬僵尸步 */
 function drawHorde(){
-  const f = HORDE_FR[Math.floor(Z.animT / 0.22) % 2];
-  if (!f.img) return;
-  const s = 0.42, bb = f.bb;
-  const dw = (bb[2] - bb[0]) * s, dh = (bb[3] - bb[1]) * s;
-  const dx = Z.x - camX - dw, dy = 399 - dh;
-  /* 群体阴影 */
-  ctx.fillStyle = 'rgba(40,25,30,0.16)';
-  ctx.beginPath();
-  ctx.ellipse(dx + dw * 0.5, 399, dw * 0.5, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.drawImage(f.img, bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1], dx, dy, dw, dh);
+  if (!ZSPR[0].img || !ZSPR[1].img) return;
+  for (const z of HORDE) {
+    const img = ZSPR[z.spr].img;
+    const dh = 198 * z.s;                       // 丧尸比主角略高一点
+    const dw = img.width / img.height * dh;
+    const fi = Math.floor(Z.animT / 0.38 + z.phase) % 2;   // 0.38s/相位：机械慢摆
+    const rot = (fi ? 2.4 : -2.4) * Math.PI / 180;         // 僵硬前后摆
+    const yoff = fi ? 3.5 : 0;                             // 踉跄下沉
+    const dx = Z.x - camX - z.off - dw, dy = 399 - dh + yoff;
+    /* 单只阴影（随踉跄微缩放） */
+    ctx.fillStyle = 'rgba(40,25,30,0.15)';
+    ctx.beginPath();
+    ctx.ellipse(dx + dw * 0.55, 399, dw * (0.42 + (fi ? 0.02 : 0)), 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(dx + dw / 2, dy + dh);
+    ctx.rotate(rot);
+    ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    ctx.restore();
+  }
 }
 
 /* ---- 尽头装饰：救生圈 + NO DIVING 标牌（程序化，色值取自原片） ---- */
