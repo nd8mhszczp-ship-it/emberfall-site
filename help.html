@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行动与求助 · 专注力研究所</title>
+<meta name="description" content="发现 ADHD 迹象怎么办？三步行动路径、WHO 成人自评量表、就诊指南，以及写给父母与伴侣的话。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%231D1A15' stroke-width='2.5'/%3E%3Ccircle cx='10' cy='16' r='4.5' fill='%23C2431D'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/styles.css">
+<style>
+  .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .help-card { border: 1.5px solid var(--ink); background: var(--paper); padding: 40px 36px; }
+  .help-card h4 { font-family: var(--serif); font-size: 22px; font-weight: 900; margin-bottom: 16px; }
+  .help-card p, .help-card li { font-size: 14.5px; color: var(--ink-soft); line-height: 2; }
+  .help-card ul { list-style: none; margin-top: 6px; }
+  .help-card ul li { padding: 8px 0 8px 24px; position: relative; border-bottom: 1px dashed var(--line-soft); }
+  .help-card ul li:last-child { border-bottom: 0; }
+  .help-card ul li::before { content: '→'; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .say-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .say { border: 1.5px solid var(--ink); padding: 34px 32px; }
+  .say.no { background: var(--paper-2); }
+  .say.yes { background: var(--ink); color: var(--paper); }
+  .say h4 { font-family: var(--serif); font-size: 20px; font-weight: 900; margin-bottom: 18px; }
+  .say.yes h4 { color: var(--gold); }
+  .say ul { list-style: none; }
+  .say li { font-size: 14.5px; line-height: 1.95; padding: 9px 0 9px 26px; position: relative; border-bottom: 1px dashed var(--line-soft); }
+  .say.no li::before { content: '✗'; position: absolute; left: 0; color: var(--accent); }
+  .say.yes li { border-color: rgba(245,241,231,.14); color: rgba(245,241,231,.82); }
+  .say.yes li::before { content: '✓'; position: absolute; left: 0; color: var(--gold); }
+  @media (max-width: 860px) { .help-grid, .say-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="page-fade">
+<div class="grain"></div>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="logo" href="index.html">
+      <span class="logo-mark"></span>
+      <span class="logo-text"><strong>专注力研究所</strong><span>Focus Institute</span></span>
+    </a>
+    <button class="nav-toggle" aria-label="打开菜单" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="main-nav">
+      <a href="index.html">首页</a>
+      <a href="understand.html">认识 ADHD</a>
+      <a href="science.html">成因与误区</a>
+      <a href="stories.html">群像之光</a>
+      <a href="strengths.html">硬币的另一面</a>
+      <a href="help.html" class="active">行动与求助</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero" style="min-height:62vh;">
+  <div class="wrap">
+    <p class="hero-eyebrow">Chapter 伍 · What to do next</p>
+    <h1 class="hero-title">
+      <span class="reveal">理解之后，</span><br>
+      <span class="reveal d1">是<em>行动</em>的部分。</span>
+    </h1>
+    <p class="hero-sub reveal d2">
+      这一章很实际：发现迹象后的三步走、一份可以现在就做的成人自评、
+      挂号指南，以及写给陪伴者的话。每一步都可以小到「今天就能做完」。
+    </p>
+  </div>
+</section>
+
+<!-- ========== 壹 · 三步行动 ========== -->
+<section class="section" id="steps">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">壹</span>
+      <div>
+        <span class="section-kicker">Three steps</span>
+        <h2 class="section-title">发现迹象，三步走</h2>
+      </div>
+    </div>
+    <div class="step-grid" style="margin-top:50px;">
+      <div class="step reveal">
+        <h4>寻求专业评估</h4>
+        <p>挂<b>精神科、临床心理科</b>（成人）或<b>发育行为儿科、儿童保健科</b>（儿童与青少年）。评估通常包括临床访谈、标准化行为量表与成长史采集，家长/伴侣的日常观察很重要。</p>
+        <div class="footnote">ADHD 没有「一查一个准」的化验指标，请以正规医院医生的综合判断为准。</div>
+      </div>
+      <div class="step reveal d1">
+        <h4>循证治疗</h4>
+        <p><b>药物治疗</b>（如哌甲酯、托莫西汀）是目前证据最充分、起效最快的方式之一；配合<b>行为治疗</b>、家长培训与学校支持，构成被指南推荐的「组合拳」。</p>
+        <div class="footnote">所有用药须由医生评估指导。切勿自行购药、调量或停药。</div>
+      </div>
+      <div class="step reveal d2">
+        <h4>日常策略</h4>
+        <p>结构化日程 + 外部提醒（闹钟、便签、清单）；把大任务切成 15 分钟的小步骤；规律<b>运动</b>与充足<b>睡眠</b>；减少任务切换，善用番茄钟与「事不过三」原则。</p>
+        <div class="footnote">目标不是硬扛意志力，而是「给大脑装上外部支架」。</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 贰 · 自评量表 ========== -->
+<section class="section" id="quiz" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">贰</span>
+      <div>
+        <span class="section-kicker">Self-report scale</span>
+        <h2 class="section-title">两分钟：成人自评（ASRS-6）</h2>
+      </div>
+    </div>
+    <div class="wrap-narrow" style="padding:0;">
+      <p class="section-sub reveal" style="margin-top:0;">这是世界卫生组织成人 ADHD 自评量表（ASRS v1.1）的核心六题。请回忆<b>过去 6 个月</b>里你在这些场景中出现该状况的频率。它不能诊断任何东西——只帮你决定「要不要和医生聊聊」。</p>
+    </div>
+
+    <div class="quiz-shell reveal d1" id="asrs-quiz" style="margin-top:44px;">
+      <div class="quiz-head">
+        <h3>回答以下 6 题</h3>
+        <span class="quiz-progress">Q1 / 6</span>
+      </div>
+      <p class="quiz-note">※ 本量表仅供参考，不构成诊断。结果只显示在你的浏览器里，不会被上传。</p>
+
+      <div class="quiz-item">
+        <p class="quiz-q">1. 在完成任务或学习时，你是否难以注意细节，或因粗心而犯错？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+      <div class="quiz-item">
+        <p class="quiz-q">2. 做需要持续用脑的事情（听长报告、写材料、开会）时，你是否难以保持专注？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+      <div class="quiz-item">
+        <p class="quiz-q">3. 别人和你直接说话时，你是否常常「人在，心不在」？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+      <div class="quiz-item">
+        <p class="quiz-q">4. 面对需要统筹安排的事（订行程、整理材料、筹备活动），你是否很难把头绪理清？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+      <div class="quiz-item">
+        <p class="quiz-q">5. 你是否经常坐立不安——手脚小动作多，或心里有一种「停不下来」的躁动感？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+      <div class="quiz-item">
+        <p class="quiz-q">6. 需要耐心等待的场合（排队、堵车、等回复），你是否格外难以忍受？</p>
+        <div class="quiz-opts">
+          <button data-v="0">从不</button><button data-v="1">很少</button><button data-v="2">有时</button><button data-v="3">经常</button><button data-v="4">非常经常</button>
+        </div>
+      </div>
+
+      <div class="quiz-result">
+        <div class="quiz-score"><b>0</b><small> / 6 项落在线上</small></div>
+        <p class="quiz-verdict"></p>
+        <div class="notice">
+          <span class="n-icon">※</span>
+          <p><strong>重要：</strong>无论分数如何，量表都不能替代面诊。如果这些困扰已经影响到你的学业、工作或关系，预约一次正规医院的<b>精神科 / 临床心理科</b>门诊，就是当下最好的行动。</p>
+        </div>
+        <button class="quiz-restart">重新测一次</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 叁 · 就诊指南 ========== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">叁</span>
+      <div>
+        <span class="section-kicker">Getting help</span>
+        <h2 class="section-title">去哪里寻求帮助？</h2>
+      </div>
+    </div>
+    <div class="help-grid" style="margin-top:50px;">
+      <div class="help-card reveal">
+        <h4>就诊科室怎么挂</h4>
+        <ul>
+          <li>儿童与青少年：综合医院 / 儿童医院的<b>发育行为儿科、儿童保健科</b></li>
+          <li>成年人：综合医院或精神专科医院的<b>精神科、临床心理科</b></li>
+          <li>三甲医院一般均设有相关门诊；部分城市有 ADHD 专病门诊</li>
+          <li>初次就诊可带齐：学校/单位反馈、成长记录、既往量表</li>
+        </ul>
+      </div>
+      <div class="help-card reveal d1">
+        <h4>评估通常包括</h4>
+        <ul>
+          <li>标准化临床访谈与诊断量表（如 Conners、DIVA）</li>
+          <li>注意力与执行功能测评</li>
+          <li>家长 / 教师 / 伴侣的观察访谈</li>
+          <li>成长发育史回顾；全程约 1–2 次门诊</li>
+        </ul>
+      </div>
+    </div>
+    <div class="notice reveal d2" style="margin-top:30px;">
+      <span class="n-icon">⚠</span>
+      <p><strong>请选择正规医疗机构。</strong>警惕任何「一测就开药」「仪器确诊 ADHD」「包治愈」的非正规机构。规范流程永远包含详细的访谈与鉴别诊断，而不是一台机器。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 肆 · 给同行者 ========== -->
+<section class="section" id="family" style="background:var(--paper-2); border-top:1px solid var(--line);">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">肆</span>
+      <div>
+        <span class="section-kicker">For the family</span>
+        <h2 class="section-title">给父母、伴侣与老师的话</h2>
+      </div>
+    </div>
+    <div class="wrap-narrow" style="padding:0;">
+      <p class="section-sub reveal" style="margin-top:0;">语言是环境的一部分。同样的事实，用不同的句子说出口，效果天差地别。下面两栏，值得贴在冰箱上。</p>
+    </div>
+    <div class="say-grid" style="margin-top:44px;">
+      <div class="say no reveal">
+        <h4>这些话，是往伤口撒盐</h4>
+        <ul>
+          <li>「你就是懒 / 不想好 / 态度差。」</li>
+          <li>「别人都能做到，为什么你不行？」</li>
+          <li>「再这样下去就完了。」（灾难化威胁）</li>
+          <li>「这孩子随谁啊……」（羞耻传递）</li>
+          <li>「吃药就是走捷径。」（污名化治疗）</li>
+        </ul>
+      </div>
+      <div class="say yes reveal d1">
+        <h4>这些话，是真正的支架</h4>
+        <ul>
+          <li>「我们一起想办法，这不是你一个人的错。」</li>
+          <li>「今天做到这一步，已经很好了。」（肯定过程而非结果）</li>
+          <li>「这块需要帮忙对吧？我们拆小一点。」</li>
+          <li>「你上次那件事做得漂亮——我看见了。」</li>
+          <li>「去看医生，就像近视要配眼镜一样正常。」</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 结尾 ========== -->
+<div class="pullquote reveal">
+  <span class="qmark">“</span>
+  <blockquote>
+    帮助一个孩子最好的时机是十年前，<br>
+    其次是<em>现在读完这一页之后</em>。
+  </blockquote>
+  <cite>—— 专注力研究所</cite>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <span class="en">Focus Institute</span>
+        <strong>专注力研究所</strong>
+        <p>一份友好的大脑说明书。行动不必完美，但可以今天就很小地开始。</p>
+      </div>
+      <div class="footer-col">
+        <h5>全站章节</h5>
+        <a href="index.html">首页</a>
+        <a href="understand.html">壹 · 认识 ADHD</a>
+        <a href="science.html">贰 · 成因与误区</a>
+        <a href="stories.html">叁 · 群像之光</a>
+        <a href="strengths.html">肆 · 硬币的另一面</a>
+      </div>
+      <div class="footer-col">
+        <h5>本页直达</h5>
+        <a href="#steps">三步行动路径</a>
+        <a href="#quiz">成人自评量表（ASRS-6）</a>
+        <a href="#family">给父母与伴侣的话</a>
+        <a href="science.html#refs">参考文献</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>ASRS v1.1 © Harvard / WHO，此处为中文科普改编。本站内容不能替代执业医师的诊断与治疗建议。</span>
+      <span><em>Focus Institute</em> · attention is a spectrum</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/script.js"></script>
+</body>
+</html>

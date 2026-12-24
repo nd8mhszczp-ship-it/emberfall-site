@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>成因与误区 · 专注力研究所</title>
+<meta name="description" content="ADHD 为什么会发生？遗传、大脑发育与神经递质的科学解释，并用证据逐条拆穿最常见的流言。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%231D1A15' stroke-width='2.5'/%3E%3Ccircle cx='10' cy='16' r='4.5' fill='%23C2431D'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/styles.css">
+<style>
+  .brain-diagram { position: relative; margin: 50px auto 0; max-width: 860px; }
+  .brain-box { border: 1.5px solid var(--ink); background: var(--paper); padding: 34px 36px; position: relative; }
+  .brain-box .bb-label { font-family: var(--disp-en); font-style: italic; font-size: 12.5px; color: var(--ink-faint); letter-spacing: .15em; }
+  .pathway { display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; align-items: stretch; margin-top: 26px; }
+  .pathway .node { border: 1.5px solid var(--ink); padding: 22px 24px; background: var(--paper-2); }
+  .pathway .node b { font-family: var(--serif); font-size: 18px; display: block; margin-bottom: 6px; }
+  .pathway .node small { font-size: 12.5px; color: var(--ink-soft); }
+  .pathway .link { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; }
+  .pathway .link .line { width: 100%; min-width: 90px; border-top: 1.5px dashed var(--accent); position: relative; }
+  .pathway .link .line::after { content: '◆'; position: absolute; top: -11px; left: 50%; transform: translateX(-50%); color: var(--accent); font-size: 11px; background: var(--paper); padding: 0 6px; }
+  .pathway .link em { font-family: var(--disp-en); font-style: italic; font-size: 12px; color: var(--accent-deep); white-space: nowrap; }
+  @media (max-width: 768px) { .pathway { grid-template-columns: 1fr; } .pathway .link { padding: 4px 0; } }
+</style>
+</head>
+<body class="page-fade">
+<div class="grain"></div>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="logo" href="index.html">
+      <span class="logo-mark"></span>
+      <span class="logo-text"><strong>专注力研究所</strong><span>Focus Institute</span></span>
+    </a>
+    <button class="nav-toggle" aria-label="打开菜单" aria-expanded="false"><span></span><span></span><span></span></button>
+    <nav class="main-nav">
+      <a href="index.html">首页</a>
+      <a href="understand.html">认识 ADHD</a>
+      <a href="science.html" class="active">成因与误区</a>
+      <a href="stories.html">群像之光</a>
+      <a href="strengths.html">硬币的另一面</a>
+      <a href="help.html">行动与求助</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero" style="min-height:62vh;">
+  <div class="wrap">
+    <p class="hero-eyebrow">Chapter 贰 · Why it happens</p>
+    <h1 class="hero-title">
+      <span class="reveal">不是谁的错，</span><br>
+      <span class="reveal d1">是<em>硬件层面的差异</em>。</span>
+    </h1>
+    <p class="hero-sub reveal d2">
+      就像近视不是「眼睛态度不好」，ADHD 也不是「教养失败」或「性格缺陷」。
+      这一章只讲证据：遗传、脑环路、神经递质，以及那些流传最广的误解。
+    </p>
+  </div>
+</section>
+
+<!-- ========== 壹 · 遗传 ========== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">壹</span>
+      <div>
+        <span class="section-kicker">Genetics</span>
+        <h2 class="section-title">遗传，是主因</h2>
+      </div>
+    </div>
+    <div class="wrap-narrow" style="padding:0;">
+      <p class="section-sub reveal" style="margin-top:0;">
+        数十年的双胞胎与家系研究给出了一致的答案：ADHD 的平均遗传度约为 <b>70–80%</b>。
+        这意味着个体之间的症状差异，大部分可以由遗传差异解释——它与身高、体重的遗传度相当，
+        是目前已知遗传度最高的精神/神经发育状况之一，显著高于抑郁和焦虑。
+      </p>
+      <p class="section-sub reveal d1">
+        如果父母一方有 ADHD，孩子出现的概率会明显高于普通人群；同卵双胞胎之一的确诊，
+        也常常能「顺藤摸瓜」地解释另一个的成长困扰。很多家长的第一次自省，恰恰发生在陪孩子就诊的诊室里。
+      </p>
+    </div>
+
+    <div class="card-grid cols-3" style="margin-top:50px;">
+      <div class="card tint reveal">
+        <span class="card-idx">Gen-01</span>
+        <h3>多基因参与</h3>
+        <span class="en">Polygenic</span>
+        <p>ADHD 不是由单一「致病基因」决定的，而是成百上千个风险变异的微小效应叠加，再与环境互相作用。</p>
+      </div>
+      <div class="card tint reveal d1">
+        <span class="card-idx">Gen-02</span>
+        <h3>影响神经信号</h3>
+        <span class="en">Dopamine &amp; NE</span>
+        <p>许多风险基因与<b>多巴胺、去甲肾上腺素</b>的转运与受体有关——这正是主流药物发挥作用的地方。</p>
+      </div>
+      <div class="card tint reveal d2">
+        <span class="card-idx">Gen-03</span>
+        <h3>不是「注定」</h3>
+        <span class="en">Not destiny</span>
+        <p>基因装载的是「倾向」而非「命运」。养育方式、环境结构与科学干预，能显著影响最终的表现程度。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 贰 · 大脑 ========== -->
+<section class="section" style="background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">贰</span>
+      <div>
+        <span class="section-kicker">The brain</span>
+        <h2 class="section-title">大脑里发生了什么？</h2>
+      </div>
+    </div>
+    <div class="wrap-narrow" style="padding:0;">
+      <p class="section-sub reveal" style="margin-top:0;">
+        影像学与神经科学研究反复指向同一条线路——<b>前额叶-纹状体环路</b>：大脑里负责「踩刹车、定计划、发奖赏」的指挥系统。
+        在 ADHD 的大脑中，这条环路普遍<b>成熟得更慢、信号效率更低</b>。
+      </p>
+    </div>
+
+    <div class="brain-diagram reveal d1">
+      <div class="brain-box">
+        <span class="bb-label">Fig.1 — 执行功能通路（示意）</span>
+        <div class="pathway">
+          <div class="node">
+            <b>前额叶皮层</b>
+            <small>计划 · 抑制冲动 · 工作记忆——大脑的「总调度台」</small>
+          </div>
+          <div class="link">
+            <span class="line"></span>
+            <em>多巴胺 / 去甲肾上腺素信号</em>
+          </div>
+          <div class="node">
+            <b>纹状体</b>
+            <small>奖赏评估 · 行动选择——决定「这件事值不值得做」</small>
+          </div>
+        </div>
+        <p style="margin-top:26px; font-size:14px; color:var(--ink-soft); line-height:2;">
+          当多巴胺信号效率偏低，大脑对「乏味但重要」的任务评估出的奖赏值就会格外低——
+          这解释了为什么写作业如坐针毡，而感兴趣的活动可以一坐三小时。
+          这不是道德选择，是信号经济学。
+        </p>
+      </div>
+    </div>
+
+    <div class="card-grid cols-3" style="margin-top:40px;">
+      <div class="card reveal">
+        <h3>发育节奏不同</h3>
+        <span class="en">Delayed maturation</span>
+        <p>部分 ADHD 儿童的某些脑区（尤其前额叶）皮层成熟峰值平均比同龄人晚约 2–3 年，是「晚点到站」，不是「不到站」。</p>
+      </div>
+      <div class="card reveal d1">
+        <h3>连接方式不同</h3>
+        <span class="en">Altered connectivity</span>
+        <p>默认模式网络（走神时的「白日梦网络」）与任务网络的切换不够利落——该开工时还在神游，是该关的灯没关。</p>
+      </div>
+      <div class="card reveal d2">
+        <h3>并非「脑子不好」</h3>
+        <span class="en">Not about IQ</span>
+        <p>ADHD 与智力高低无关。高智商人群中同样有大量 ADHD 者——聪明的大脑，也可能配一套难调度的操作系统。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 叁 · 环境 ========== -->
+<section class="section">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">叁</span>
+      <div>
+        <span class="section-kicker">Environment</span>
+        <h2 class="section-title">环境因素是「助攻」，不是「主谋」</h2>
+      </div>
+    </div>
+    <div class="card-grid cols-3" style="margin-top:50px;">
+      <div class="card reveal">
+        <span class="card-idx">✓</span>
+        <h3>确实相关的风险</h3>
+        <span class="en">Established risks</span>
+        <ul>
+          <li>早产与低出生体重</li>
+          <li>孕期烟酒暴露</li>
+          <li>童年早期的铅暴露</li>
+          <li>极早期严重逆境</li>
+        </ul>
+      </div>
+      <div class="card reveal d1">
+        <span class="card-idx">✗</span>
+        <h3>被冤枉的嫌疑人</h3>
+        <span class="en">Wrongly accused</span>
+        <ul>
+          <li>「糖吃多了」——证据不支持直接致病</li>
+          <li>「手机玩太多」——是困扰的放大器而非根源</li>
+          <li>「家长太溺爱」——教养风格不制造 ADHD</li>
+          <li>「孩子故意作对」——症状不是策略</li>
+        </ul>
+      </div>
+      <div class="card dark reveal d2">
+        <span class="card-idx">※</span>
+        <h3>一个重要视角</h3>
+        <span class="en">Reframe</span>
+        <p>指责与惩罚无法改变神经发育。理解、结构与科学干预才能真正帮到 ta——
+        就像我们不会靠责骂治疗近视，也不会靠罚站纠正听力。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 肆 · 误区 ========== -->
+<section class="section" style="background:var(--paper-2); border-top:1px solid var(--line);">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">肆</span>
+      <div>
+        <span class="section-kicker">Myth vs Fact</span>
+        <h2 class="section-title">六个流传最广的误区，一次说清</h2>
+      </div>
+    </div>
+    <div style="margin-top:50px;">
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「就是懒、不专心、态度差」</h4>
+          <p>把执行功能的神经发育差异，误读成品格问题。</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>ta 们往往比谁都「想做好」</h4>
+          <p>ADHD 的本质是启动与维持系统的发育差异，国际共识确认其有明确的神经生物学基础。很多人每天消耗大量心力对抗自己的大脑，努力程度远超旁观者想象。</p>
+        </div>
+      </div>
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「长大自然就好了」</h4>
+          <p>把「不再满地跑」误认为「彻底痊愈」。</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>约三分之二的症状会延续下去</h4>
+          <p>部分人症状随年龄减轻，但多数人的困扰会延续到青少年甚至成年——只是「多动」变成了内心躁动、拖延与时间感失灵。成人患病率约 2.5–3%。</p>
+        </div>
+      </div>
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「只有小孩才有 ADHD」</h4>
+          <p>成年人的走神和拖延，被一律归咎于「压力大」「习惯差」。</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>成年人也可能确诊 ADHD</h4>
+          <p>女性尤其常因「不吵不闹」而漏诊。长期的时间管理困难、冲动决策、职业动荡与情绪波动，都值得关注。许多人在三四十岁才第一次拿到解释。</p>
+        </div>
+      </div>
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「吃药就是给孩子下镇静剂」</h4>
+          <p>把治疗药物妖魔化，与「毒品」混为一谈。</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>药物是证据最充分的干预之一</h4>
+          <p>在医生指导下规范使用哌甲酯、托莫西汀等药物，能显著改善注意力与冲动控制，且规范治疗不增加成瘾风险。自行购药、加量、停药才是真正的危险。</p>
+        </div>
+      </div>
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「现在诊断太多，都是编的」</h4>
+          <p>「我们小时候怎么没听说过？」</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>是识别度上来了，不是发病率暴涨</h4>
+          <p>几十年前，这些人被叫做「笨」「懒」「没出息」，直接退学或流水线打工。诊断增加，主要是过去被漏掉的人终于被看见了——尤其是女孩和成年人。</p>
+        </div>
+      </div>
+
+      <div class="myth-pair reveal">
+        <div class="myth">
+          <span class="tag-x">MYTH · 流言</span>
+          <h4>「ADHD 是成功者的借口」</h4>
+          <p>「名人说自己有 ADHD，不过是给失败找理由。」</p>
+        </div>
+        <div class="fact">
+          <span class="tag-v">FACT · 证据</span>
+          <h4>承认差异，恰恰是解决问题的开始</h4>
+          <p>公开谈论 ADHD 的企业家与运动员，谈的不是「豁免权」，而是他们为此付出的结构与补偿策略——这正是最值得学习的地方。详见下一章<a href="stories.html" style="color:var(--gold);">群像之光</a>。</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ========== 参考文献 ========== -->
+<section class="section" id="refs">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <span class="section-num">注</span>
+      <div>
+        <span class="section-kicker">References</span>
+        <h2 class="section-title">本站主要参考来源</h2>
+      </div>
+    </div>
+    <div class="wrap-narrow" style="padding:0;">
+      <p class="section-sub reveal" style="margin-top:0;">科学内容基于以下同行评议文献与权威指南，欢迎核查：</p>
+      <ul class="refs reveal d1" style="margin-top:24px;">
+        <li>Faraone SV, et al. (2021). <i>The World Federation of ADHD International Consensus Statement: 208 evidence-based conclusions about the existence of ADHD.</i> Neuroscience &amp; Biobehavioral Reviews.</li>
+        <li>Polanczyk GV, et al. (2015). <i>ADHD prevalence estimates across three decades.</i> Journal of Child Psychology and Psychiatry.</li>
+        <li>Song P, et al. (2021). <i>Prevalence of adult ADHD: a global systematic review and meta-analysis.</i> Journal of Global Health.</li>
+        <li>Franke B, et al. (2018). <i>Genetics of ADHD: what should the clinician know?</i> Current Psychiatry Reports.</li>
+        <li>Shaw P, et al. (2007). <i>Attention-deficit/hyperactivity disorder: delayed cortical maturation.</i> PNAS.</li>
+        <li>Kessler RC, et al. (2005). <i>The WHO Adult ADHD Self-Report Scale (ASRS).</i> Psychological Medicine.</li>
+        <li>NICE Guideline NG87 (2018, updated). <i>Attention deficit hyperactivity disorder: diagnosis and management.</i></li>
+        <li>《中国注意缺陷多动障碍防治指南（第二版）》，中华医学会精神医学分会。</li>
+        <li>美国 CDC 关于 ADHD 的公开统计页面（cdc.gov/adhd）。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ========== 引言 ========== -->
+<div class="pullquote reveal">
+  <span class="qmark">“</span>
+  <blockquote>
+    把责任还给科学，<br>
+    才能把<em>力量还给当事人</em>。
+  </blockquote>
+  <cite>—— 为什么要辟谣</cite>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <span class="en">Focus Institute</span>
+        <strong>专注力研究所</strong>
+        <p>一份友好的大脑说明书。事实，是最好的温柔。</p>
+      </div>
+      <div class="footer-col">
+        <h5>继续阅读</h5>
+        <a href="stories.html">叁 · 群像之光 →</a>
+        <a href="strengths.html">肆 · 硬币的另一面 →</a>
+        <a href="help.html">伍 · 行动与求助 →</a>
+        <a href="understand.html">壹 · 认识 ADHD →</a>
+      </div>
+      <div class="footer-col">
+        <h5>快捷通道</h5>
+        <a href="help.html#quiz">成人自评量表（ASRS-6）</a>
+        <a href="help.html#steps">发现迹象 · 三步行动</a>
+        <a href="help.html#family">给父母与伴侣的话</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>本站内容仅为科普信息，不能替代执业医师的诊断与治疗建议。</span>
+      <span><em>Focus Institute</em> · attention is a spectrum</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/script.js"></script>
+</body>
+</html>
