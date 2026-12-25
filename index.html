@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.7（接近即挥手 · 触及才掉血 · 独立减速 · 45 只尸墙）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.8（恒定追速 · 接近即挥手 · 触及才掉血 · 45 只尸墙）</p>
 </div>
 <script>
 'use strict';
@@ -55,13 +55,11 @@ const CFG = {
   worldW: 11000,
   deckEnd: 10400,   // 码头尽头（甲板/栏杆到此为止）——路程是 v1.3 的两倍
   speed: 340,
-  hordeWalk: 150,   // 尸群基础步速（小碎步蹒跚）
-  hordeSprint: 385, // 被甩开时的逼近上限（超过玩家速度→永远甩不掉）
-  gapSteady: 240,   // 超过此差距尸群开始冲刺逼近（平衡差距≈326：跑动时尸墙也留在画面里）
+  hordeWalk: 320,   // 尸群恒定追速：站立/奔跑时同一速度，只比主角慢一点点（不再冲刺提速）
   atkDist: 48,      // 接触距离：丧尸贴到这，正好挠中掉血（挥手动画早就开始挥了）
   atkStart: 150,    // 挥手起手距离：接近主角过程中就开始挥手（边挥边逼近）
   atkExit: 185,     // 挥手滞回：主角挣脱到比这更远才放下手（防踉跄一帧退出）
-  slowDist: 110,    // 每只丧尸各自的接近区间：明显减速蹑行（110→48 从步行速线性减到 0）
+  slowDist: 150,    // 每只丧尸各自的接近区间：明显减速蹑行（150→48 从追速线性减到 0）
   accel: 2300,
   fric: 1900,
   camLead: 60,
@@ -288,7 +286,7 @@ function tick(now){
       }
       if (z.attacking) z.atkT += dt;                // 动画时钟每只独立
       if (z.attacking && gap <= CFG.atkDist) contact = true;  // 正好触及主角→这一下挠中
-      /* 移动：贴脸停步（此时正好挠中），接近区间蹑行，更远照常走/冲刺 */
+      /* 移动：恒定追速（站立/奔跑同一速度），贴脸停步（此时正好挠中），接近区间蹑行 */
       let spd;
       if (gap <= CFG.atkDist) {
         spd = 0;
@@ -296,7 +294,6 @@ function tick(now){
         spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 自己接近了→自己减速
       } else {
         spd = CFG.hordeWalk;
-        if (gap > CFG.gapSteady) spd = Math.min(CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2, CFG.hordeSprint);  // 被甩开→冲刺
       }
       if (cap - z.zx < 44) spd = Math.min(spd, Math.max(0, (cap - z.zx) * 4));  // 快挤上前一只了→温柔收步
       const nx = Math.min(z.zx + spd * dt, cap);
