@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.3（换腿四帧步态 · 66 只尸墙）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.3（换腿四帧步态 · 66 只尸墙 · 加载防黑屏）</p>
 </div>
 <script>
 'use strict';
@@ -87,13 +87,40 @@ const C = {
 const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png','zombie_0_s2.png','zombie_1_s2.png','zombie_2_s2.png'];
 const IMG = {};
 let loaded = 0;
-const ready = new Promise((res, rej) => {
-  for (const f of ASSETS) {
-    const im = new Image();
-    im.onload = () => { if (++loaded === ASSETS.length) res(); };
-    im.onerror = () => rej(new Error('素材加载失败: ' + f));
-    im.src = 'assets/' + f;
-    IMG[f.replace('v05_','').replace('.png','')] = im;
+/* 加载状态（canvas 上画进度/失败提示，避免无声黑屏） */
+let loadState = { done: false, failed: '', tries: 0 };
+function loadAsset(f, attempt){
+  const im = new Image();
+  im.onload = () => {
+    loaded++;
+    if (loaded === ASSETS.length) loadState.done = true;
+  };
+  im.onerror = () => {
+    /* 网络抽风自动重试（最多 5 次，带 cache-bust），失败也不卡死黑屏 */
+    if (attempt < 5) {
+      setTimeout(() => loadAsset(f, attempt + 1), 600 * attempt + 400);
+    } else {
+      loadState.failed = f;
+    }
+  };
+  im.src = 'assets/' + f + (attempt ? ('?r=' + attempt) : '');
+  IMG[f.replace('v05_','').replace('.png','')] = im;
+}
+for (const f of ASSETS) loadAsset(f, 0);
+const ready = new Promise((res) => {
+  const t = setInterval(() => {
+    if (loadState.done) { clearInterval(t); res(); }
+    else if (loadState.failed) { clearInterval(t); res(); }   // 失败也放行：游戏里给提示而不是黑屏
+  }, 120);
+});
+/* 坏图兜底：没加载成功的素材换成 1px 透明块，防止 drawImage 崩溃（游戏照跑，HUD 提示） */
+ready.then(() => {
+  for (const k in IMG) {
+    const im = IMG[k];
+    if (!im.complete || !im.naturalWidth) {
+      const c = document.createElement('canvas'); c.width = 1; c.height = 1;
+      IMG[k] = c;
+    }
   }
 });
 
@@ -777,10 +804,22 @@ addEventListener('keydown', tryRestart);
 addEventListener('pointerdown', tryRestart);
 
 /* ================= 启动 ================= */
+/* 加载画面：画在 canvas 上（带进度），任何一张图重试期间都不是黑屏 */
+(function loadLoop(){
+  if (loadState.done || loadState.failed) return;   // ready 放行后由 tick 接管画面
+  ctx.fillStyle = '#221a2a'; ctx.fillRect(0, 0, VIEWW, IMG_H);
+  ctx.fillStyle = '#f2e7d8'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(loadState.failed
+    ? ('素材加载失败: ' + loadState.failed + '（刷新重试）')
+    : ('素材加载中 ' + loaded + ' / ' + ASSETS.length), VIEWW / 2, IMG_H / 2);
+  requestAnimationFrame(loadLoop);
+})();
 ready.then(() => {
+  if (loadState.failed) {
+    document.getElementById('hud').innerHTML =
+      '<h1>部分素材加载失败</h1><p>' + loadState.failed + ' 重试 5 次未成功——刷新页面重试</p>';
+  }
   requestAnimationFrame(t => { tPrev = t; tick(t); });
-}).catch(err => {
-  document.getElementById('hud').innerHTML = '<h1>素材加载失败</h1><p>' + err.message + '</p>';
 });
 </script>
 </body>
