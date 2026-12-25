@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.2（换腿四帧步态 · 55 只尸墙）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.3（换腿四帧步态 · 66 只尸墙）</p>
 </div>
 <script>
 'use strict';
@@ -158,9 +158,9 @@ ready.then(() => {
   ZSPR[1].frames = [IMG.zombie_1, IMG.zombie_1_pass, IMG.zombie_1_s2, IMG.zombie_1_pass];
   ZSPR[2].frames = [IMG.zombie_2, IMG.zombie_2_pass, IMG.zombie_2_s2, IMG.zombie_2_pass];
   /* 预烘焙暗色变体（后排剪影感）：往 sprite 上叠一层暗色，只染像素不染透明区。
-     z.dark[亮度档] = [4 帧各自的暗版 canvas]，档0=0.4 最暗（背排）档1=0.6 档2=0.78 */
+     z.dark[亮度档] = [4 帧各自的暗版 canvas]，档0=0.32 最暗（最远排）→ 档3=0.78 */
   for (const z of ZSPR) {
-    z.dark = [0.4, 0.6, 0.78].map(k => z.frames.map(src => {
+    z.dark = [0.32, 0.45, 0.62, 0.78].map(k => z.frames.map(src => {
       const c = document.createElement('canvas');
       c.width = src.width; c.height = src.height;
       const g = c.getContext('2d');
@@ -172,14 +172,16 @@ ready.then(() => {
     }));
   }
 });
-/* 尸墙：四层纵深（背排→前排）层层叠叠挤成一片，参考原片「40 DEAD」构图。
+/* 尸墙：五层纵深的「长柱」——每一排都拉到 630px 以上深（超出屏幕左半），
+   尾部永远伸到屏幕外，不再出现「墙在半路收尾」的空缺；前排间距放大不挤成一坨。
    off=距尸群前沿的世界距离（越小越靠前）；stride=该丧尸每步跨出的地面距离（随体型缩放），
    ≈ 跨步帧两脚叉开的实际宽度 → 每步落地前进这么多，脚下不滑、幅度与路程严格匹配 */
 const HORDE_ROWS = [
-  { n: 22, s: 0.84, y: 392, dark: 0, gap: 34, off0: 40 },   // 背排：0.4 亮度剪影，最厚（纵深 750px，贴身时铺满左半屏）
-  { n: 14, s: 0.90, y: 395, dark: 1, gap: 42, off0: 26 },   // 0.6 亮度
-  { n: 11, s: 0.96, y: 397, dark: 2, gap: 54, off0: 12 },   // 0.78 亮度
-  { n: 8,  s: 1.02, y: 399, dark: -1, gap: 72, off0: 0 },   // 前排：全彩清晰
+  { n: 20, s: 0.78, y: 383, dark: 0, gap: 34, off0: 8  },   // 最远排：0.32 亮度剪影
+  { n: 16, s: 0.84, y: 387, dark: 1, gap: 42, off0: 24 },   // 0.45 亮度
+  { n: 13, s: 0.90, y: 391, dark: 2, gap: 52, off0: 10 },   // 0.62 亮度
+  { n: 10, s: 0.96, y: 395, dark: 3, gap: 68, off0: 20 },   // 0.78 亮度
+  { n: 7,  s: 1.02, y: 399, dark: -1, gap: 95, off0: 0  },  // 前排：全彩清晰，间距放大
 ];
 const HORDE = [];
 for (const row of HORDE_ROWS) {
@@ -641,7 +643,7 @@ function drawRunner(){
   ctx.restore();
 }
 
-/* ---- 尸墙（55 只四层纵深：跨步A→并腿→跨步B→并腿 四帧真实走路循环） ----
+/* ---- 尸墙（66 只五层纵深：跨步A→并腿→跨步B→并腿 四帧真实走路循环） ----
    跨步B=跨步A 的下半身髋轴镜像（左右脚互换），经典 4 帧换腿步。
    步态由 Z.dist（走过的路程）驱动：每帧持续 stride/2 的地面距离——
    跨步帧两脚叉开 ≈ stride 宽，走半个 stride 换并腿、再换另一只脚在前的跨步，
