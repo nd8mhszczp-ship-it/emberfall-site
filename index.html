@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.6（独立减速 · 接触才停 · 4 帧挠人 · 45 只尸墙）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.7（接近即挥手 · 触及才掉血 · 独立减速 · 45 只尸墙）</p>
 </div>
 <script>
 'use strict';
@@ -58,8 +58,9 @@ const CFG = {
   hordeWalk: 150,   // 尸群基础步速（小碎步蹒跚）
   hordeSprint: 385, // 被甩开时的逼近上限（超过玩家速度→永远甩不掉）
   gapSteady: 240,   // 超过此差距尸群开始冲刺逼近（平衡差距≈326：跑动时尸墙也留在画面里）
-  atkDist: 48,      // 每只丧尸各自贴到此距离：开始停步挠人（接触才停，不是整群一起停）
-  atkExit: 88,      // 挠人滞回：主角挣脱到比这更远，那只丧尸才恢复追赶（防止踉跄一帧就退出攻击）
+  atkDist: 48,      // 接触距离：丧尸贴到这，正好挠中掉血（挥手动画早就开始挥了）
+  atkStart: 150,    // 挥手起手距离：接近主角过程中就开始挥手（边挥边逼近）
+  atkExit: 185,     // 挥手滞回：主角挣脱到比这更远才放下手（防踉跄一帧退出）
   slowDist: 110,    // 每只丧尸各自的接近区间：明显减速蹑行（110→48 从步行速线性减到 0）
   accel: 2300,
   fric: 1900,
@@ -279,27 +280,28 @@ function tick(now){
     for (const z of HORDE_ORDER) {
       const gap = P.x - z.zx;                       // 这只丧尸自己与主角的距离
       const cap = z.prev ? z.prev.zx - z.minGap : Infinity;  // 不越过同排前一只
+      /* 挥手时机：接近过程中（150px 内）就抬起手挥，边挥边逼近；挣脱出 185 才放下 */
       if (z.attacking) {
-        /* 已在挠人：站定继续挥爪，直到主角挣脱出滞回圈才恢复追 */
         if (gap > CFG.atkExit) { z.attacking = false; z.atkT = 0; }
-        else { contact = true; z.atkT += dt; }
-      } else if (gap <= CFG.atkDist) {
-        z.attacking = true; contact = true;
-        z.atkT += dt;                               // 停步专心挠人（动画时钟每只独立）
-      } else {
-        z.attacking = false; z.atkT = 0;
-        let spd;
-        if (gap <= CFG.slowDist) {
-          spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 自己接近了→自己减速
-        } else {
-          spd = CFG.hordeWalk;
-          if (gap > CFG.gapSteady) spd = Math.min(CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2, CFG.hordeSprint);  // 被甩开→冲刺
-        }
-        if (cap - z.zx < 44) spd = Math.min(spd, Math.max(0, (cap - z.zx) * 4));  // 快挤上前一只了→温柔收步
-        const nx = Math.min(z.zx + spd * dt, cap);
-        z.dist += nx - z.zx;                        // 步程只累计实际走的距离
-        z.zx = nx;
+      } else if (gap <= CFG.atkStart) {
+        z.attacking = true;
       }
+      if (z.attacking) z.atkT += dt;                // 动画时钟每只独立
+      if (z.attacking && gap <= CFG.atkDist) contact = true;  // 正好触及主角→这一下挠中
+      /* 移动：贴脸停步（此时正好挠中），接近区间蹑行，更远照常走/冲刺 */
+      let spd;
+      if (gap <= CFG.atkDist) {
+        spd = 0;
+      } else if (gap <= CFG.slowDist) {
+        spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 自己接近了→自己减速
+      } else {
+        spd = CFG.hordeWalk;
+        if (gap > CFG.gapSteady) spd = Math.min(CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2, CFG.hordeSprint);  // 被甩开→冲刺
+      }
+      if (cap - z.zx < 44) spd = Math.min(spd, Math.max(0, (cap - z.zx) * 4));  // 快挤上前一只了→温柔收步
+      const nx = Math.min(z.zx + spd * dt, cap);
+      z.dist += nx - z.zx;                          // 步程只累计实际走的距离
+      z.zx = nx;
       if (z.zx > frontTip) frontTip = z.zx;
     }
     Z.x = frontTip;                                 // 尸群前沿=离主角最近的那只
@@ -743,7 +745,7 @@ function drawHorde(){
     const dh = 198 * z.s;
     let fi, dip = 0, lean = 0, lunge = 0;
     if (z.attacking && G.state === 'chase') {
-      /* 贴身挠人四帧循环（补帧后连贯）：节奏/相位/起点各不相同（重叠丧尸动作不一样） */
+      /* 挥手四帧循环（补帧后连贯）：接近途中就边挥边逼近，贴脸停步正好挠中 */
       const ai = (Math.floor(z.atkT / z.atkDur + z.atkStyle * 2) % 4 + 4) % 4;
       fi = 4 + ai;                                            // 4=抬手 5=伸臂 6=前扑抓击 7=收势
       lunge = [0, 6, 13, 6][ai] * z.s;                        // 前扑抓击帧扑得最远
