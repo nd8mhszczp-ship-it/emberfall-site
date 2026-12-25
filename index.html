@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.1（尸墙重制 · 换腿步态 · 橡皮筋压迫）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.2（换腿四帧步态 · 55 只尸墙）</p>
 </div>
 <script>
 'use strict';
@@ -57,7 +57,7 @@ const CFG = {
   speed: 340,
   hordeWalk: 150,   // 尸群基础步速（小碎步蹒跚）
   hordeSprint: 385, // 被甩开时的逼近上限（超过玩家速度→永远甩不掉）
-  gapSteady: 330,   // 超过此差距尸群开始冲刺逼近
+  gapSteady: 240,   // 超过此差距尸群开始冲刺逼近（平衡差距≈326：跑动时尸墙也留在画面里）
   accel: 2300,
   fric: 1900,
   camLead: 60,
@@ -84,7 +84,7 @@ const C = {
 };
 
 /* ================= 素材 ================= */
-const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png'];
+const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png','zombie_0_s2.png','zombie_1_s2.png','zombie_2_s2.png'];
 const IMG = {};
 let loaded = 0;
 const ready = new Promise((res, rej) => {
@@ -149,50 +149,47 @@ const G = { state: 'chase', hp: 10000, hpMax: 10000, hitCd: 0, flash: 0 };
 const Z = { x: P.x - 520, dist: 0 };   // 尸群前沿（世界坐标）+ 累计步程：步态由「走过的路程」驱动，脚不滑地
 window.__G = G; window.__Z = Z;
 const ZSPR = [
-  { img: null, pass: null, dark: [] },   // zombie_0 秃头丧尸：img=跨步帧 pass=并腿过渡帧 dark=预烘焙暗色变体
-  { img: null, pass: null, dark: [] },   // zombie_1 卷发丧尸
-  { img: null, pass: null, dark: [] },   // zombie_2 卷发·蓝灰外套（zombie_1 色相+22° 变体）
+  { frames: null, dark: [] },   // zombie_0 秃头丧尸：frames=[跨步A,并腿,跨步B,并腿] 四帧走路循环
+  { frames: null, dark: [] },   // zombie_1 卷发丧尸
+  { frames: null, dark: [] },   // zombie_2 卷发·蓝灰外套（zombie_1 色相+22° 变体）
 ];
 ready.then(() => {
-  ZSPR[0].img = IMG.zombie_0; ZSPR[0].pass = IMG.zombie_0_pass;
-  ZSPR[1].img = IMG.zombie_1; ZSPR[1].pass = IMG.zombie_1_pass;
-  ZSPR[2].img = IMG.zombie_2; ZSPR[2].pass = IMG.zombie_2_pass;
+  ZSPR[0].frames = [IMG.zombie_0, IMG.zombie_0_pass, IMG.zombie_0_s2, IMG.zombie_0_pass];
+  ZSPR[1].frames = [IMG.zombie_1, IMG.zombie_1_pass, IMG.zombie_1_s2, IMG.zombie_1_pass];
+  ZSPR[2].frames = [IMG.zombie_2, IMG.zombie_2_pass, IMG.zombie_2_s2, IMG.zombie_2_pass];
   /* 预烘焙暗色变体（后排剪影感）：往 sprite 上叠一层暗色，只染像素不染透明区。
-     z.dark[亮度档] = { 0: 跨步帧暗版, 1: 过渡帧暗版 }，档0=0.5 更暗（背排）档1=0.78（中排） */
+     z.dark[亮度档] = [4 帧各自的暗版 canvas]，档0=0.4 最暗（背排）档1=0.6 档2=0.78 */
   for (const z of ZSPR) {
-    z.dark = [0.5, 0.78].map(k => {
-      const o = {};
-      [z.img, z.pass].forEach((src, p) => {
-        const c = document.createElement('canvas');
-        c.width = src.width; c.height = src.height;
-        const g = c.getContext('2d');
-        g.drawImage(src, 0, 0);
-        g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = 'rgba(38,24,42,' + (1 - k) + ')';
-        g.fillRect(0, 0, c.width, c.height);
-        o[p] = c;
-      });
-      return o;
-    });
+    z.dark = [0.4, 0.6, 0.78].map(k => z.frames.map(src => {
+      const c = document.createElement('canvas');
+      c.width = src.width; c.height = src.height;
+      const g = c.getContext('2d');
+      g.drawImage(src, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(38,24,42,' + (1 - k) + ')';
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }));
   }
 });
-/* 尸墙：三层纵深（背排→前排），层层叠叠挤成一片，参考原片「40 DEAD」构图。
-   off=距尸群前沿的世界距离（越小越靠前），stride=该丧尸每步实际跨出的地面距离（px）
-   → 相位切换时刻 = stride 走完，脚落地刚好换腿，幅度与路程严格匹配 */
+/* 尸墙：四层纵深（背排→前排）层层叠叠挤成一片，参考原片「40 DEAD」构图。
+   off=距尸群前沿的世界距离（越小越靠前）；stride=该丧尸每步跨出的地面距离（随体型缩放），
+   ≈ 跨步帧两脚叉开的实际宽度 → 每步落地前进这么多，脚下不滑、幅度与路程严格匹配 */
 const HORDE_ROWS = [
-  { n: 11, s: 0.86, y: 394, dark: 0, gap: 34, off0: 26 },   // 背排：0.5 亮度剪影
-  { n: 9,  s: 0.94, y: 397, dark: 1, gap: 44, off0: 14 },   // 中排：0.78 亮度
-  { n: 7,  s: 1.02, y: 399, dark: -1, gap: 66, off0: 0 },   // 前排：全彩清晰
+  { n: 22, s: 0.84, y: 392, dark: 0, gap: 34, off0: 40 },   // 背排：0.4 亮度剪影，最厚（纵深 750px，贴身时铺满左半屏）
+  { n: 14, s: 0.90, y: 395, dark: 1, gap: 42, off0: 26 },   // 0.6 亮度
+  { n: 11, s: 0.96, y: 397, dark: 2, gap: 54, off0: 12 },   // 0.78 亮度
+  { n: 8,  s: 1.02, y: 399, dark: -1, gap: 72, off0: 0 },   // 前排：全彩清晰
 ];
 const HORDE = [];
 for (const row of HORDE_ROWS) {
   for (let i = 0; i < row.n; i++) {
     HORDE.push({
-      off: row.off0 + i * row.gap + (Math.sin(i * 47.3 + row.off0) * 0.5 + 0.5) * 14,
+      off: row.off0 + i * row.gap + (Math.sin(i * 47.3 + row.off0) * 0.5 + 0.5) * 16,
       spr: (i + row.off0 * 3) % 3,                       // 3 角色轮换防同模
       s: row.s * (0.97 + (Math.sin(i * 31.7) * 0.5 + 0.5) * 0.06),
-      phase: (i * 0.41 + row.off0 * 0.13) % 1,           // 步态错相位
-      stride: 58 + (Math.sin(i * 17.9) * 0.5 + 0.5) * 14, // 每步 58~72px：小碎步
+      phase: (i * 0.83 + row.off0 * 0.29) % 1,           // 步态错相位（单位=整个循环）
+      stride: 112 + (Math.sin(i * 17.9) * 0.5 + 0.5) * 22, // 每步 112~134px：撑满跨步帧的脚距
       jy: (Math.sin(i * 23.1 + 2) * 0.5 + 0.5) * 2 - 1,   // 脚线 ±1px 抖动
       row,
     });
@@ -230,7 +227,7 @@ function tick(now){
   if (chase) {
     const gap = P.x - Z.x;
     let spd = CFG.hordeWalk;
-    if (gap > CFG.gapSteady) spd = CFG.hordeWalk + (gap - CFG.gapSteady) * 1.6;  // 被甩开→冲刺逼近
+    if (gap > CFG.gapSteady) spd = CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2;  // 被甩开→冲刺逼近
     spd = Math.min(spd, CFG.hordeSprint);
     if (gap < 130) spd = 105;                                                    // 贴身压着走
     Z.x += spd * dt;
@@ -644,30 +641,33 @@ function drawRunner(){
   ctx.restore();
 }
 
-/* ---- 尸墙（27 只三层纵深：跨步帧⇄并腿过渡帧组成真实换腿循环） ----
-   步态逻辑：pose 由 Z.dist（走过的路程）驱动，每走 stride px 换一次腿——
-   跨步姿势两脚叉开时身体前进，走满一步距离瞬间切并腿姿势（重心收拢略降），
-   步幅与速度天然同步：跑得快步频就快，脚不会在地上滑 */
+/* ---- 尸墙（55 只四层纵深：跨步A→并腿→跨步B→并腿 四帧真实走路循环） ----
+   跨步B=跨步A 的下半身髋轴镜像（左右脚互换），经典 4 帧换腿步。
+   步态由 Z.dist（走过的路程）驱动：每帧持续 stride/2 的地面距离——
+   跨步帧两脚叉开 ≈ stride 宽，走半个 stride 换并腿、再换另一只脚在前的跨步，
+   每步实际前进一个 stride（≈两脚叉开宽度），踩到哪算哪、脚不滑地 */
 function drawHorde(){
-  if (!ZSPR[0].img || !ZSPR[0].pass) return;
+  const S0 = ZSPR[0];
+  if (!S0.frames || !S0.frames[0] || !S0.dark.length) return;
   for (const z of HORDE) {
     const sp = ZSPR[z.spr];
-    const pose = Math.floor(Z.dist / z.stride + z.phase) % 2;   // 0=跨步开腿 1=并腿过渡
-    const di = z.row.dark >= 0 ? sp.dark[z.row.dark][pose] : (pose ? sp.pass : sp.img);
+    const half = z.stride * 0.5;                                  // 每帧覆盖 stride/2
+    const fi = Math.floor(Z.dist / half + z.phase * 4) % 4;       // 0=跨步A 1=并腿 2=跨步B 3=并腿
+    const img = z.row.dark >= 0 ? sp.dark[z.row.dark][fi] : sp.frames[fi];
     const dh = 198 * z.s;
-    const dw = di.width / di.height * dh;
-    const dip = pose ? 4.5 * z.s : 0;                    // 并腿屈膝→重心略降
-    const lean = pose ? 0 : 2.0 * Math.PI / 180;         // 跨步时前倾
+    const dw = img.width / img.height * dh;
+    const dip = (fi & 1) ? 4.5 * z.s : 0;                         // 并腿屈膝→重心略降
+    const lean = (fi & 1) ? 0 : 2.0 * Math.PI / 180;              // 跨步时前倾
     const dx = Z.x - camX - z.off - dw, dy = z.row.y - dh + dip + z.jy;
     /* 阴影：并腿时收窄 */
     ctx.fillStyle = 'rgba(40,25,30,0.15)';
     ctx.beginPath();
-    ctx.ellipse(dx + dw * 0.52, z.row.y + z.jy, dw * (pose ? 0.34 : 0.42), 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(dx + dw * 0.52, z.row.y + z.jy, dw * ((fi & 1) ? 0.34 : 0.42), 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(dx + dw / 2, dy + dh);
     ctx.rotate(lean);
-    ctx.drawImage(di, -dw / 2, -dh, dw, dh);
+    ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
 }
