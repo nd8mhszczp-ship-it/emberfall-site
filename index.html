@@ -19,7 +19,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.5（挠人攻击 · 换腿步态 · 45 只尸墙 · 加载防黑屏）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.6（独立减速 · 接触才停 · 4 帧挠人 · 45 只尸墙）</p>
 </div>
 <script>
 'use strict';
@@ -58,8 +58,9 @@ const CFG = {
   hordeWalk: 150,   // 尸群基础步速（小碎步蹒跚）
   hordeSprint: 385, // 被甩开时的逼近上限（超过玩家速度→永远甩不掉）
   gapSteady: 240,   // 超过此差距尸群开始冲刺逼近（平衡差距≈326：跑动时尸墙也留在画面里）
-  atkDist: 64,      // 贴到此距离：尸群停步挠人（掉血节奏跟攻击动画同步）
-  slowDist: 120,    // 接近区间：明显减速蹑行（120→64 从步行速线性减到 0）
+  atkDist: 48,      // 每只丧尸各自贴到此距离：开始停步挠人（接触才停，不是整群一起停）
+  atkExit: 88,      // 挠人滞回：主角挣脱到比这更远，那只丧尸才恢复追赶（防止踉跄一帧就退出攻击）
+  slowDist: 110,    // 每只丧尸各自的接近区间：明显减速蹑行（110→48 从步行速线性减到 0）
   accel: 2300,
   fric: 1900,
   camLead: 60,
@@ -86,7 +87,7 @@ const C = {
 };
 
 /* ================= 素材 ================= */
-const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png','zombie_0_s2.png','zombie_1_s2.png','zombie_2_s2.png','zombie_0_atk0.png','zombie_0_atk1.png','zombie_1_atk0.png','zombie_1_atk1.png','zombie_2_atk0.png','zombie_2_atk1.png'];
+const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png','zombie_0_s2.png','zombie_1_s2.png','zombie_2_s2.png','zombie_0_atk0.png','zombie_0_atk1.png','zombie_0_atk2.png','zombie_0_atk3.png','zombie_1_atk0.png','zombie_1_atk1.png','zombie_1_atk2.png','zombie_1_atk3.png','zombie_2_atk0.png','zombie_2_atk1.png','zombie_2_atk2.png','zombie_2_atk3.png'];
 const IMG = {};
 let loaded = 0;
 /* 加载状态（canvas 上画进度/失败提示，避免无声黑屏） */
@@ -174,8 +175,8 @@ const P = { x: 737, vx: 0, dir: 1, animT: 0 };
 window.__P = P;
 
 /* ---- 游戏状态 & 尸群 ---- */
-const G = { state: 'chase', hp: 10000, hpMax: 10000, hitCd: 0, flash: 0, zAtk: false };
-const Z = { x: P.x - 520, dist: 0, atkT: 0 };   // 尸群前沿（世界坐标）+ 累计步程：步态由「走过的路程」驱动，脚不滑地；atkT=攻击动画时钟
+const G = { state: 'chase', hp: 10000, hpMax: 10000, hitCd: 0, flash: 0 };
+const Z = { x: P.x - 520 };   // 尸群前沿（v1.6 起由每只丧尸各自的 zx 汇总而来，仅作实体墙/胜利判定用）
 window.__G = G; window.__Z = Z;
 const ZSPR = [
   { frames: null, dark: [] },   // zombie_0 秃头丧尸：frames=[跨步A,并腿,跨步B,并腿] 四帧走路循环
@@ -183,10 +184,10 @@ const ZSPR = [
   { frames: null, dark: [] },   // zombie_2 卷发·蓝灰外套（zombie_1 色相+22° 变体）
 ];
 ready.then(() => {
-  /* 帧序列：0=跨步A 1=并腿 2=跨步B 3=并腿 4=攻击·抬手预备 5=攻击·前扑抓击 */
-  ZSPR[0].frames = [IMG.zombie_0, IMG.zombie_0_pass, IMG.zombie_0_s2, IMG.zombie_0_pass, IMG.zombie_0_atk0, IMG.zombie_0_atk1];
-  ZSPR[1].frames = [IMG.zombie_1, IMG.zombie_1_pass, IMG.zombie_1_s2, IMG.zombie_1_pass, IMG.zombie_1_atk0, IMG.zombie_1_atk1];
-  ZSPR[2].frames = [IMG.zombie_2, IMG.zombie_2_pass, IMG.zombie_2_s2, IMG.zombie_2_pass, IMG.zombie_2_atk0, IMG.zombie_2_atk1];
+  /* 帧序列：0=跨步A 1=并腿 2=跨步B 3=并腿 4=攻击·抬手蓄力 5=攻击·伸臂中段 6=攻击·前扑抓击 7=攻击·收势（补帧后四帧连贯循环） */
+  ZSPR[0].frames = [IMG.zombie_0, IMG.zombie_0_pass, IMG.zombie_0_s2, IMG.zombie_0_pass, IMG.zombie_0_atk0, IMG.zombie_0_atk2, IMG.zombie_0_atk1, IMG.zombie_0_atk3];
+  ZSPR[1].frames = [IMG.zombie_1, IMG.zombie_1_pass, IMG.zombie_1_s2, IMG.zombie_1_pass, IMG.zombie_1_atk0, IMG.zombie_1_atk2, IMG.zombie_1_atk1, IMG.zombie_1_atk3];
+  ZSPR[2].frames = [IMG.zombie_2, IMG.zombie_2_pass, IMG.zombie_2_s2, IMG.zombie_2_pass, IMG.zombie_2_atk0, IMG.zombie_2_atk2, IMG.zombie_2_atk1, IMG.zombie_2_atk3];
   /* 预烘焙暗色变体（后排剪影感）：往 sprite 上叠一层暗色，只染像素不染透明区。
      z.dark[亮度档] = [4 帧各自的暗版 canvas]，档0=0.32 最暗（最远排）→ 档3=0.78 */
   for (const z of ZSPR) {
@@ -215,20 +216,34 @@ const HORDE_ROWS = [
 ];
 const HORDE = [];
 for (const row of HORDE_ROWS) {
+  let prev = null;
   for (let i = 0; i < row.n; i++) {
-    HORDE.push({
+    const z = {
       off: row.off0 + i * row.gap + (Math.sin(i * 47.3 + row.off0) * 0.5 + 0.5) * 16,
       spr: (i + row.off0 * 3) % 3,                       // 3 角色轮换防同模
       s: row.s * (0.97 + (Math.sin(i * 31.7) * 0.5 + 0.5) * 0.06),
       phase: (i * 0.83 + row.off0 * 0.29) % 1,           // 步态错相位（单位=整个循环）
       stride: 112 + (Math.sin(i * 17.9) * 0.5 + 0.5) * 22, // 每步 112~134px：撑满跨步帧的脚距
-      atkDur: 0.34 + (Math.sin(i * 13.7 + 5) * 0.5 + 0.5) * 0.26, // 挠人节奏各不相同（0.34~0.60s/帧）
+      atkDur: 0.18 + (Math.sin(i * 13.7 + 5) * 0.5 + 0.5) * 0.10, // 攻击 4 帧每帧时长（0.18~0.28s）
       atkStyle: (i + row.off0) % 2,                       // 攻击动作起点错开：有的先抬手有的先扑
       jy: (Math.sin(i * 23.1 + 2) * 0.5 + 0.5) * 2 - 1,   // 脚线 ±1px 抖动
       row,
-    });
+      /* ---- 每只丧尸独立状态（v1.6）：不再整群共用一个前沿 ---- */
+      zx: 0,            // 自己的前沿世界坐标（贴图右缘）
+      dist: 0,          // 自己走过的步程（步态驱动，脚不滑地）
+      atkT: 0,          // 自己的攻击动画时钟
+      attacking: false, // 是否正在挠人
+      minGap: row.gap * 0.55,  // 与同排前一只的最小间距（拥挤压缩到 55%）
+      prev,             // 同排前一只（更靠前的）
+    };
+    z.zx = Z.x - z.off;
+    HORDE.push(z);
+    prev = z;
   }
 }
+/* 逻辑更新顺序：从前往后（off 小的先算），后排以前排为参照压缩间距 */
+const HORDE_ORDER = HORDE.slice().sort((a, b) => a.off - b.off);
+window.__HORDE = HORDE;   // 调试句柄
 let camX = 0, tPrev = performance.now(), T = 0;
 
 function grad(stops, x0, y0, x1, y1){
@@ -255,35 +270,43 @@ function tick(now){
   P.x = clamp(P.x + P.vx * dt, 100, CFG.deckEnd - 42);
   P.animT += dt * clamp(Math.abs(P.vx) / CFG.speed, 0, 1);   // 精灵帧时钟（满速=原片节奏）
 
-  /* 尸群推进（橡皮筋压迫：跑快了追上来，停步就压到脸上）& 碰撞掉血 */
+  /* 尸群推进（v1.6：每只丧尸独立判断）——接触到主角的才减速/停步挠人，
+     身后的照常走，追上前面停下的才被挤停：减速从前排一波波传到后排，不再整群齐刷刷 */
   G.hitCd = Math.max(0, G.hitCd - dt);
   G.flash = Math.max(0, G.flash - dt);
   if (chase) {
-    const gap = P.x - Z.x;
-    /* 挠人状态机：贴到 atkDist 停步挠人（带 30px 滞回防抖），跑开就恢复追赶 */
-    if (gap <= CFG.atkDist) G.zAtk = true;
-    else if (gap > CFG.atkDist + 30) G.zAtk = false;
-    let spd;
-    if (G.zAtk) {
-      spd = 0;                          // 停下来专心挠人
-      Z.atkT += dt;                     // 攻击动画时钟（drawHorde 用它驱动挠人帧）
-      if (G.hitCd <= 0) {
-        G.hp -= 2000; G.hitCd = 0.9; G.flash = 0.45;
-        P.x = Math.min(P.x + 34, CFG.deckEnd - 42);    // 被挠中一下向右踉跄
-        if (G.hp <= 0) { G.hp = 0; G.state = 'dead'; }
-      }
-    } else {
-      Z.atkT = 0;
-      if (gap <= CFG.slowDist) {
-        spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 明显减速蹑行逼近
+    let contact = false, frontTip = -Infinity;
+    for (const z of HORDE_ORDER) {
+      const gap = P.x - z.zx;                       // 这只丧尸自己与主角的距离
+      const cap = z.prev ? z.prev.zx - z.minGap : Infinity;  // 不越过同排前一只
+      if (z.attacking) {
+        /* 已在挠人：站定继续挥爪，直到主角挣脱出滞回圈才恢复追 */
+        if (gap > CFG.atkExit) { z.attacking = false; z.atkT = 0; }
+        else { contact = true; z.atkT += dt; }
+      } else if (gap <= CFG.atkDist) {
+        z.attacking = true; contact = true;
+        z.atkT += dt;                               // 停步专心挠人（动画时钟每只独立）
       } else {
-        spd = CFG.hordeWalk;
-        if (gap > CFG.gapSteady) spd = CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2;  // 被甩开→冲刺逼近
-        spd = Math.min(spd, CFG.hordeSprint);
-        if (gap < 130) spd = 105;                                                    // 贴身压着走
+        z.attacking = false; z.atkT = 0;
+        let spd;
+        if (gap <= CFG.slowDist) {
+          spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 自己接近了→自己减速
+        } else {
+          spd = CFG.hordeWalk;
+          if (gap > CFG.gapSteady) spd = Math.min(CFG.hordeWalk + (gap - CFG.gapSteady) * 2.2, CFG.hordeSprint);  // 被甩开→冲刺
+        }
+        if (cap - z.zx < 44) spd = Math.min(spd, Math.max(0, (cap - z.zx) * 4));  // 快挤上前一只了→温柔收步
+        const nx = Math.min(z.zx + spd * dt, cap);
+        z.dist += nx - z.zx;                        // 步程只累计实际走的距离
+        z.zx = nx;
       }
-      Z.x += spd * dt;
-      Z.dist += spd * dt;                                            // 步程与位移同步累计
+      if (z.zx > frontTip) frontTip = z.zx;
+    }
+    Z.x = frontTip;                                 // 尸群前沿=离主角最近的那只
+    if (contact && G.hitCd <= 0) {                  // 有丧尸挠中一下就掉血（共用无敌帧）
+      G.hp -= 2000; G.hitCd = 0.9; G.flash = 0.45;
+      P.x = Math.min(P.x + 34, CFG.deckEnd - 42);   // 被挠中一下向右踉跄
+      if (G.hp <= 0) { G.hp = 0; G.state = 'dead'; }
     }
     /* 尸墙是一堵实体墙：主角无法从左边穿过前沿（旧版穿过尸群后在空地上掉血，不合逻辑）。
        往左冲到贴脸（gap≤32）即被挡住并掉血，掉血把主角向右踉跄推离前沿 */
@@ -297,7 +320,14 @@ function tick(now){
     }
     if (P.x >= CFG.deckEnd - 45) G.state = 'win';
   } else if (G.state === 'win') {
-    if (Z.x < P.x - 80) { Z.x += CFG.hordeWalk * dt; Z.dist += CFG.hordeWalk * dt; }
+    let frontTip = -Infinity;
+    for (const z of HORDE_ORDER) {
+      const cap = z.prev ? z.prev.zx - z.minGap : Infinity;
+      const nx = Math.min(z.zx + CFG.hordeWalk * dt, cap);
+      z.dist += nx - z.zx; z.zx = nx;
+      if (z.zx > frontTip) frontTip = z.zx;
+    }
+    Z.x = frontTip;
   }
 
   const target = clamp(P.x + P.dir * CFG.camLead - VIEWW / 2, 0, Math.max(0, CFG.deckEnd + 170 - VIEWW));
@@ -701,9 +731,10 @@ function drawRunner(){
 
 /* ---- 尸墙（45 只五层纵深：跨步A→并腿→跨步B→并腿 四帧真实走路循环） ----
    跨步B=跨步A 的下半身髋轴镜像（左右脚互换），经典 4 帧换腿步。
-   步态由 Z.dist（走过的路程）驱动：每帧持续 stride/2 的地面距离——
+   步态由每只丧尸自己的 z.dist（走过的路程）驱动：每帧持续 stride/2 的地面距离——
    跨步帧两脚叉开 ≈ stride 宽，走半个 stride 换并腿、再换另一只脚在前的跨步，
-   每步实际前进一个 stride（≈两脚叉开宽度），踩到哪算哪、脚不滑地 */
+   每步实际前进一个 stride（≈两脚叉开宽度），踩到哪算哪、脚不滑地。
+   挠人：只有正在挠人的那只播攻击 4 帧循环（抬手蓄力→伸臂→前扑抓击→收势） */
 function drawHorde(){
   const S0 = ZSPR[0];
   if (!S0.frames || !S0.frames[0] || !S0.dark.length) return;
@@ -711,21 +742,22 @@ function drawHorde(){
     const sp = ZSPR[z.spr];
     const dh = 198 * z.s;
     let fi, dip = 0, lean = 0, lunge = 0;
-    if (G.zAtk && G.state === 'chase' && z.off < 130) {
-      /* 贴身前排挠人：抬手预备→前扑抓击两帧循环，节奏/相位/起点各不相同（重叠丧尸伤害动作不一样） */
-      const ai = (Math.floor(Z.atkT / z.atkDur + z.phase * 2 + z.atkStyle) % 2 + 2) % 2;
-      fi = 4 + ai;                                            // 4=抬手预备 5=前扑抓击
-      if (ai === 1) { lunge = 12 * z.s; lean = 4.0 * Math.PI / 180; dip = 2 * z.s; }  // 抓击帧向前扑
-      else lean = -3.0 * Math.PI / 180;                       // 抬手时后仰蓄力
+    if (z.attacking && G.state === 'chase') {
+      /* 贴身挠人四帧循环（补帧后连贯）：节奏/相位/起点各不相同（重叠丧尸动作不一样） */
+      const ai = (Math.floor(z.atkT / z.atkDur + z.atkStyle * 2) % 4 + 4) % 4;
+      fi = 4 + ai;                                            // 4=抬手 5=伸臂 6=前扑抓击 7=收势
+      lunge = [0, 6, 13, 6][ai] * z.s;                        // 前扑抓击帧扑得最远
+      lean = [-3.0, 1.5, 4.5, 2.0][ai] * Math.PI / 180;       // 抬手后仰蓄力→抓击前倾
+      dip = [0, 1, 2.4, 0][ai] * z.s;
     } else {
       const half = z.stride * 0.5;                            // 每帧覆盖 stride/2
-      fi = Math.floor(Z.dist / half + z.phase * 4) % 4;       // 0=跨步A 1=并腿 2=跨步B 3=并腿
+      fi = Math.floor(z.dist / half + z.phase * 4) % 4;       // 0=跨步A 1=并腿 2=跨步B 3=并腿
       dip = (fi & 1) ? 4.5 * z.s : 0;                         // 并腿屈膝→重心略降
       lean = (fi & 1) ? 0 : 2.0 * Math.PI / 180;              // 跨步时前倾
     }
     const img = z.row.dark >= 0 ? sp.dark[z.row.dark][fi] : sp.frames[fi];
     const dw = img.width / img.height * dh;
-    const dx = Z.x - camX - z.off - dw + lunge, dy = z.row.y - dh + dip + z.jy;
+    const dx = z.zx - camX - dw + lunge, dy = z.row.y - dh + dip + z.jy;
     /* 阴影：并腿/屈膝时收窄 */
     ctx.fillStyle = 'rgba(40,25,30,0.15)';
     ctx.beginPath();
