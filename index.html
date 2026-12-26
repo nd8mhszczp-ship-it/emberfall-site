@@ -22,6 +22,7 @@
   <h1>落日海港</h1>
   <p><kbd>A</kbd>/<kbd>D</kbd> 移动 · <kbd>W</kbd>/<kbd>↑</kbd> 跳跃 · 鼠标瞄准 · <kbd>左键</kbd> 开火</p>
 </div>
+<script src="ocean.js"></script>
 <script>
 'use strict';
 /* ==================================================================
@@ -599,6 +600,24 @@ function tick(now){
   const dt = Math.min(0.05, (now - tPrev) / 1000);
   tPrev = now; T += dt;
 
+  if (G.state === 'sea' || (location.hash === '#sea' && !ocean.started)) {
+    G.state='sea';
+    ocean(dt);
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (G.state === 'dive') {
+    const u = (T-G.takeoff)/0.88;
+    P.x=CFG.deckEnd-44+181*u;
+    P.y=G.edgeY+(642-G.edgeY)*u*u-325*u*(1-u);
+    camX+=(Math.max(0,CFG.deckEnd+184-VIEWW)-camX)*dt*6;
+    if(P.y>=493){
+      G.state='sea';
+      ocean(dt,true);
+    }else {harbor.advance(dt);draw();ocean.surface();}
+    requestAnimationFrame(tick);
+    return;
+  }
   const chase = G.state === 'chase';
   const walked = moveRunner(dt, chase);
   clearFallenZombies();
@@ -672,18 +691,7 @@ function tick(now){
     }
     // 尸墙仍会挡住玩家，伤害统一由攻击动画结算。
     P.x = clipRunnerAtObstacle(P.x, Math.max(P.x, Z.x + 32), P.y, P.y);
-    if (P.x >= CFG.deckEnd - 45 && P.grounded) G.state = 'win';
-  } else if (G.state === 'win') {
-    let frontTip = -Infinity;
-    for (const z of HORDE_ORDER) {
-      if (z.hp === 0) continue;
-      const cap = hordeSpacingCap(z);
-      const nx = Math.min(z.zx + CFG.hordeWalk * dt, cap);
-      z.dist += nx - z.zx; z.zx = nx;
-      z.stepLift = zombieStepHeight(z);
-      if (z.zx > frontTip) frontTip = z.zx;
-    }
-    Z.x = frontTip;
+    if (P.x >= CFG.deckEnd - 45 && P.grounded) { G.state='dive'; harbor.start(); G.takeoff=T; G.edgeY=P.y; P.grounded=false; }
   }
 
   updateAim(0);
@@ -693,7 +701,7 @@ function tick(now){
 }
 
 /* ================= 绘制 ================= */
-function draw(){
+function draw(backgroundOnly=false){
   ctx.clearRect(-40, -40, VIEWW + 80, IMG_H + 80);
   const sk = camX * 0.03;
   const sunX = 620 - sk;
@@ -918,6 +926,7 @@ function draw(){
   drawHorde();
   drawShot();
 
+  if(backgroundOnly)return;
   /* --- 主角 --- */
   drawLandingDust();
   drawRunner();
@@ -1436,6 +1445,18 @@ function drawUnarmedJump(jump, dir) {
 }
 
 function drawRunner(){
+  if(G.state==='dive'){
+    ctx.save();
+    ctx.translate(P.x-camX,P.y);
+    const j=Math.min(6,Math.floor((T-G.takeoff)*11));
+    if(gun.owned){
+      ctx.save();ctx.translate(-18,-76);ctx.rotate(-1.3);
+      ctx.drawImage(IMG['gun/rifle'],-46,-11,100,24);ctx.restore()
+    }
+    drawUnarmedJump(j,1);
+    ctx.restore();
+    return;
+  }
   const feetX = P.x - camX, feetY = P.y;
   const sf = clamp(Math.abs(P.vx) / CFG.speed, 0, 1);
   const dir = aim.side;
@@ -1586,6 +1607,7 @@ function drawHorde(){
   const S0 = ZSPR[0];
   if (!S0.frames || !S0.frames[0] || !S0.dark.length) return;
   for (const z of HORDE) {
+    if(z.portPose==='fall'||z.portPose==='float')continue;
     const fallAge = z.downAt === null ? 0 : T - z.downAt;
     if (z.downAt === null) {
       if (drawZombieHit(z, T - z.hitAt)) continue;
@@ -1617,6 +1639,10 @@ function drawHorde(){
       dip = (fi & 1) ? 4.5 * z.s : 0;                         // 并腿屈膝→重心略降
       lean = (fi & 1) ? 0 : 2.0 * Math.PI / 180;              // 跨步时前倾
     }
+    if(z.portPose==='brake'||z.portPose==='stop'){
+      lean=z.portPose==='brake'?-.24:-.15+.035*Math.sin(T*6+z.phase);
+      fi=4;dip=4;
+    }else if(z.portPose==='push'){lean=.17;fi=6;lunge=9}
     const recoil = clamp(1 - (T - z.hitAt) / 0.14, 0, 1);
     lunge -= recoil * 6 * z.s;
     lean -= recoil * 0.075;
@@ -1693,7 +1719,7 @@ function drawSignBuoy(ex){
 /* ---- HUD：血条 / 受击闪红 / 提示 / 结算 ---- */
 function drawHUD(){
   /* 血条 */
-  if (G.state === 'chase') {
+  if (G.state !== 'dead') {
     const bw = Math.min(220, VIEWW * 0.62), bx = VIEWW - bw - 26, by = 18, bh = 18;
     ctx.fillStyle = 'rgba(45,30,35,0.55)';
     rr(bx - 4, by - 4, bw + 8, bh + 8, 7); ctx.fill();
@@ -1704,7 +1730,7 @@ function drawHUD(){
     ctx.font = '700 12px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('HP ' + G.hp + ' / ' + G.hpMax, bx + bw / 2, by + 13);
-    if (gun.owned) drawAmmo(bx, by + bh + 11, bw);
+    if (gun.owned && G.state === "chase") drawAmmo(bx, by + bh + 11, bw);
   }
   /* 受击闪红 */
   if (G.flash > 0) {
@@ -1725,19 +1751,12 @@ function drawHUD(){
     ctx.fillText('拾到步枪 · 鼠标瞄准，左键开火', VIEWW / 2, 116);
   }
   /* 结算 */
-  if (G.state !== 'chase') {
+  if (G.state === 'dead') {
     ctx.fillStyle = 'rgba(28,18,24,0.55)';
     ctx.fillRect(0, 0, VIEWW, IMG_H);
     ctx.textAlign = 'center';
     const blink = 0.55 + 0.35 * Math.sin(T * 3);
-    if (G.state === 'win') {
-      ctx.fillStyle = 'rgb(255,238,210)';
-      ctx.font = '800 52px Arial, sans-serif';
-      ctx.fillText('逃出生天！', VIEWW / 2, IMG_H / 2 - 34);
-      ctx.fillStyle = 'rgba(255,238,210,0.85)';
-      ctx.font = '600 18px Arial, sans-serif';
-      ctx.fillText('跑到了码头尽头 · 剩余 HP ' + G.hp, VIEWW / 2, IMG_H / 2 + 6);
-    } else {
+    {
       ctx.fillStyle = 'rgb(240,200,190)';
       ctx.font = '800 52px Arial, sans-serif';
       ctx.fillText('被丧尸追上了…', VIEWW / 2, IMG_H / 2 - 34);
@@ -1782,7 +1801,7 @@ function drawAmmo(x, y, width) {
   }
 }
 
-function tryRestart(event){ if (G.state !== 'chase' && !event.repeat) location.reload(); }
+function tryRestart(event){ if (G.state === 'dead' && !event.repeat) location.reload(); }
 addEventListener('keydown', tryRestart);
 addEventListener('pointerdown', tryRestart);
 
