@@ -6,7 +6,8 @@
 <title>落日海港 · 余烬之地</title>
 <style>
   html,body{margin:0;padding:0;overflow:hidden;background:#1c1730;height:100%;}
-  canvas{display:block;}
+  canvas{display:block;touch-action:none;}
+  canvas.aiming{cursor:none;}
   #hud{position:fixed;top:14px;left:16px;color:#ffe9c9;font-family:"PingFang SC","Microsoft Yahei",sans-serif;
        text-shadow:0 2px 6px rgba(40,20,10,.6);pointer-events:none;user-select:none;}
   #hud h1{margin:0;font-size:20px;font-weight:700;letter-spacing:2px;}
@@ -19,7 +20,7 @@
 <canvas id="game"></canvas>
 <div id="hud">
   <h1>落日海港</h1>
-  <p><kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 移动 · v1.9（攻击范围1.5× · 圆环眼锯齿笑 · 恒定追速 · 45 只尸墙）</p>
+  <p><kbd>A</kbd>/<kbd>D</kbd> 移动 · <kbd>W</kbd>/<kbd>↑</kbd> 跳跃 · 鼠标瞄准 · <kbd>左键</kbd> 开火</p>
 </div>
 <script>
 'use strict';
@@ -56,10 +57,12 @@ const CFG = {
   deckEnd: 10400,   // 码头尽头（甲板/栏杆到此为止）——路程是 v1.3 的两倍
   speed: 340,
   hordeWalk: 320,   // 尸群恒定追速：站立/奔跑时同一速度，只比主角慢一点点（不再冲刺提速）
-  atkDist: 48,      // 接触距离：丧尸贴到这，正好挠中掉血（挥手动画早就开始挥了）
-  atkStart: 143,    // 挥手起手距离（1.5×95）：很近了才抬手
-  atkExit: 180,     // 挥手滞回（1.5×120）：主角挣脱到比这更远才放下手（防踉跄一帧退出）
-  slowDist: 150,    // 每只丧尸各自的接近区间：明显减速蹑行（150→48 从追速线性减到 0）
+  attackRunSpeed: 240, // 一边追一边挥爪的最高速度
+  attackRunMin: 60,    // 快贴到玩家时缩短步幅，保持向前逼近
+  attackRunReach: 120, // 跑动前扑挥爪结束时的命中距离
+  atkDist: 72,      // 近身抓击距离：进范围播放动画，播完时仍在范围内才命中
+  slowDist: 150,    // 进入这个距离的同一帧开始减速和抬手
+  attackRunExit: 166,  // 距离在起手边缘波动时，延续当前动作
   accel: 2300,
   fric: 1900,
   camLead: 60,
@@ -69,12 +72,28 @@ const CFG = {
   plankW: 15.1,     // 木板横向间距
 };
 
+const RIFLE = {
+  pickupX: 1720, pickupRadius: 36, magazineSize: 30, spareMagazines: 1,
+  enemyHP: 90, bodyDamage: 20, headDamage: 30, shotInterval: 0.17, reloadTime: 1.1,
+  reach: 850, firingMoveSpeed: 306, pivotY: 291, muzzle: 58,
+};
+const DECK_Y = 397;
+const JUMP = {launchSpeed: 555, gravity: 1500, prep: 0.050, buffer: 0.14, halfWidth: 14, land: 0.15};
+const OBSTACLES = [
+  {x: 2435, w: 84, h: 48, kind: 'crate'},
+  {x: 3980, w: 56, h: 37, kind: 'ring'},
+  {x: 5595, w: 118, h: 54, kind: 'cargo'},
+  {x: 7375, w: 52, h: 78, kind: 'ringStack'},
+  {x: 9075, w: 106, h: 60, kind: 'cargo'},
+];
+const DAMAGE_NUMBER_DURATION = 0.65;
+
 /* ---------- 颜色（取自参考图） ---------- */
 const C = {
   skyStops: [[0,[175,86,104]],[28,[194,92,103]],[56,[209,102,96]],[84,[225,113,91]],
              [112,[235,126,83]],[140,[246,141,77]],[168,[249,155,77]],[196,[253,174,82]],[215,[254,182,88]]],
   seaStops: [[219,[244,144,99]],[240,[215,120,112]],[262,[196,113,119]],[284,[180,108,122]],
-             [306,[163,103,128]],[328,[146,98,131]],[350,[129,101,134]],[368,[124,100,135]]],
+             [306,[163,103,128]],[328,[146,98,131]],[350,[129,101,134]],[368,[124,100,135]],[495,[96,78,92]]],
   horizon: [[214,[244,180,95]],[215.5,[255,202,125]],[217,[248,184,116]],[218.5,[240,150,98]]],
   plankBase: [150,100,62], plankGap: [78,50,30], plankHi: [180,130,90], deckEdge: [54,30,16],
   frontFace: [152,117,92], frontLine: [118,88,66], frontHi: [172,137,107],
@@ -87,6 +106,13 @@ const C = {
 
 /* ================= 素材 ================= */
 const ASSETS = ['v05_city.png','v05_lamp.png','run_sheet.png','zombie_0.png','zombie_1.png','zombie_2.png','zombie_0_pass.png','zombie_1_pass.png','zombie_2_pass.png','zombie_0_s2.png','zombie_1_s2.png','zombie_2_s2.png','zombie_0_atk0.png','zombie_0_atk1.png','zombie_0_atk2.png','zombie_0_atk3.png','zombie_1_atk0.png','zombie_1_atk1.png','zombie_1_atk2.png','zombie_1_atk3.png','zombie_2_atk0.png','zombie_2_atk1.png','zombie_2_atk2.png','zombie_2_atk3.png'];
+const ATTACK_RUN_ATLASES = ['zombie_0_attack_run.png', 'zombie_1_attack_run.png', 'zombie_2_attack_run.png'];
+const FALL_ATLASES = ['gun/zombie_0_fall.png', 'gun/zombie_1_fall.png', 'gun/zombie_2_fall.png'];
+const HIT_ATLASES = ['gun/zombie_0_hit.png', 'gun/zombie_1_hit.png', 'gun/zombie_2_hit.png'];
+ASSETS.push(...ATTACK_RUN_ATLASES, 'gun/rifle.png', 'gun/magazine.png', 'gun/aim_torso.png',
+  'gun/aim_arms.png', 'gun/hero_turn.png', 'gun/hero_reload.png',
+  ...FALL_ATLASES, ...HIT_ATLASES, 'gun/hero_backpedal.png', 'gun/hero_forward.png',
+  'hero_jump.png', 'gun/hero_jump_legs.png');
 const IMG = {};
 let loaded = 0;
 /* 加载状态（canvas 上画进度/失败提示，避免无声黑屏） */
@@ -159,22 +185,53 @@ const clouds = [
 ];
 
 /* ---------- 输入 ---------- */
-const key = { l: false, r: false };
+const key = { l: false, r: false, fire: false, jump: false };
+const pointer = {active: false, inside: false, held: false, x: 0, y: 0};
+const aim = {side: 1, turn: 1, pitch: 0, bodyPitch: 0, dx: 1, dy: 0, screenX: 0, screenY: 0};
+function capturePointer(event) {
+  pointer.active = true;
+  pointer.inside = true;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+}
+cv.addEventListener('pointermove', capturePointer);
+cv.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  capturePointer(event);
+  pointer.held = true;
+});
+addEventListener('pointerup', event => { if (event.button === 0) pointer.held = false; });
+addEventListener('pointercancel', () => { pointer.held = false; });
+cv.addEventListener('pointerleave', () => { pointer.inside = pointer.held = false; });
 addEventListener('keydown', e => {
   if (e.code === 'ArrowLeft'  || e.code === 'KeyA') { key.l = true; e.preventDefault(); }
   if (e.code === 'ArrowRight' || e.code === 'KeyD') { key.r = true; e.preventDefault(); }
+  if (e.code === 'Space') { key.fire = true; e.preventDefault(); }
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+    if (!e.repeat) key.jump = true;
+    e.preventDefault();
+  }
 });
 addEventListener('keyup', e => {
   if (e.code === 'ArrowLeft'  || e.code === 'KeyA') key.l = false;
   if (e.code === 'ArrowRight' || e.code === 'KeyD') key.r = false;
+  if (e.code === 'Space') key.fire = false;
 });
+addEventListener('blur', () => { key.l = key.r = key.fire = key.jump = pointer.held = false; });
 
 /* ---------- 状态 ---------- */
-const P = { x: 737, vx: 0, dir: 1, animT: 0 };
+const P = {
+  x: 737, y: DECK_Y, vx: 0, vy: 0, dir: 1, animT: 0, backStepDist: 0,
+  grounded: true, launch: 0, jumpBuffer: 0, landAt: -Infinity, landX: 737, landY: DECK_Y,
+};
 window.__P = P;
 
 /* ---- 游戏状态 & 尸群 ---- */
 const G = { state: 'chase', hp: 10000, hpMax: 10000, hitCd: 0, flash: 0 };
+const gun = {
+  owned: false, rounds: 0, spare: 0, cooldown: 0, reload: 0,
+  lastShot: null, kills: 0, pickedAt: null, cases: [], damageNumbers: [],
+};
 const Z = { x: P.x - 520 };   // 尸群前沿（v1.6 起由每只丧尸各自的 zx 汇总而来，仅作实体墙/胜利判定用）
 window.__G = G; window.__Z = Z;
 const ZSPR = [
@@ -182,13 +239,42 @@ const ZSPR = [
   { frames: null, dark: [] },   // zombie_1 卷发丧尸
   { frames: null, dark: [] },   // zombie_2 卷发·蓝灰外套（zombie_1 色相+22° 变体）
 ];
+const ATTACK_RUN = {
+  firstFrame: 8, frames: 6, columns: 3, cell: 256, front: 192, ground: 240, height: 208,
+  swipeEnd: 4, // 第 3 帧完成最远挥爪，第 4 帧开始收手
+};
+const FALL = {cell: 256, columns: 3, frames: 6, ground: 240, front: 192, duration: 0.68, hold: 0.18, fade: 0.27};
+const HIT = {cell: 256, columns: 4, frames: 8, ground: 240, front: 192, duration: 0.18, beforeFall: 0.05};
+const BACKPEDAL = {
+  cell: 256, columns: 4, frames: 8, ground: 240, center: 128, scale: 0.50, frameDist: 8,
+  waistTop: [114, 114, 114, 115, 114, 114, 114, 114],
+};
+const FORWARD_LEGS = {
+  cell: 256, columns: 3, frames: 9, ground: 240, center: 128, scale: 0.50,
+  waistTop: [118, 118, 118, 118, 119, 119, 112, 112, 113],
+};
+function attackRunStep(z) {
+  return Math.floor(z.attackRunDist / z.attackRunFrameDist) + z.attackRunOffset;
+}
 ready.then(() => {
   /* 帧序列：0=跨步A 1=并腿 2=跨步B 3=并腿 4=攻击·抬手蓄力 5=攻击·伸臂中段 6=攻击·前扑抓击 7=攻击·收势（补帧后四帧连贯循环） */
   ZSPR[0].frames = [IMG.zombie_0, IMG.zombie_0_pass, IMG.zombie_0_s2, IMG.zombie_0_pass, IMG.zombie_0_atk0, IMG.zombie_0_atk2, IMG.zombie_0_atk1, IMG.zombie_0_atk3];
   ZSPR[1].frames = [IMG.zombie_1, IMG.zombie_1_pass, IMG.zombie_1_s2, IMG.zombie_1_pass, IMG.zombie_1_atk0, IMG.zombie_1_atk2, IMG.zombie_1_atk1, IMG.zombie_1_atk3];
   ZSPR[2].frames = [IMG.zombie_2, IMG.zombie_2_pass, IMG.zombie_2_s2, IMG.zombie_2_pass, IMG.zombie_2_atk0, IMG.zombie_2_atk2, IMG.zombie_2_atk1, IMG.zombie_2_atk3];
+  for (let i = 0; i < ZSPR.length; i++) {
+    const {frames, columns, cell} = ATTACK_RUN;
+    const sheet = IMG[ATTACK_RUN_ATLASES[i].replace('.png', '')];
+    if (sheet.width !== columns * cell || sheet.height !== Math.ceil(frames / columns) * cell) continue;
+    for (let j = 0; j < frames; j++) {
+      const frame = document.createElement('canvas');
+      frame.width = frame.height = cell;
+      frame.getContext('2d').drawImage(sheet, j % columns * cell, Math.floor(j / columns) * cell,
+        cell, cell, 0, 0, cell, cell);
+      ZSPR[i].frames.push(frame);
+    }
+  }
   /* 预烘焙暗色变体（后排剪影感）：往 sprite 上叠一层暗色，只染像素不染透明区。
-     z.dark[亮度档] = [4 帧各自的暗版 canvas]，档0=0.32 最暗（最远排）→ 档3=0.78 */
+     z.dark[亮度档] 包含行走、近身抓击和跑动攻击帧，档0=0.32 → 档3=0.78 */
   for (const z of ZSPR) {
     z.dark = [0.32, 0.45, 0.62, 0.78].map(k => z.frames.map(src => {
       const c = document.createElement('canvas');
@@ -213,37 +299,293 @@ const HORDE_ROWS = [
   { n: 8,  s: 0.96, y: 395, dark: 3, gap: 74, off0: 20 },   // 0.78 亮度
   { n: 5,  s: 1.02, y: 399, dark: -1, gap: 110, off0: 0 },  // 前排：全彩清晰，间距最大
 ];
+// 保留各只丧尸的动作节奏。每轮以完整的前扑抓击帧结束。
+const ATTACK_SEQUENCES = [
+  [3, 0, 1, 2], [3, 3, 0, 1, 2], [1, 3, 0, 1, 2],
+  [3, 0, 0, 1, 2], [3, 1, 0, 0, 1, 2]
+];
 const HORDE = [];
+const rowNextIndex = new Map();
+function createZombie(row, index, x, prev) {
+  return {
+    spr: (index + row.off0 * 3) % 3,
+    s: row.s * (0.97 + (Math.sin(index * 31.7) * 0.5 + 0.5) * 0.06),
+    phase: (index * 0.83 + row.off0 * 0.29) % 1,
+    stride: 112 + (Math.sin(index * 17.9) * 0.5 + 0.5) * 22,
+    atkDur: 0.18 + (Math.sin(index * 13.7 + 5) * 0.5 + 0.5) * 0.10,
+    strikeT: null,
+    attackPattern: (index + row.off0) % 5,
+    attackRunDist: 0,
+    attackRunFrameDist: (15 + index % 5) * row.s,
+    attackRunOffset: (index + row.dark + 1) % 2,
+    hp: RIFLE.enemyHP,
+    downAt: null,
+    hitAt: -Infinity,
+    jy: (Math.sin(index * 23.1 + 2) * 0.5 + 0.5) * 2 - 1,
+    row, zx: x, dist: 0, attacking: false, stepLift: 0, minGap: row.gap * 0.55, prev,
+  };
+}
 for (const row of HORDE_ROWS) {
   let prev = null;
   for (let i = 0; i < row.n; i++) {
-    const z = {
-      off: row.off0 + i * row.gap + (Math.sin(i * 47.3 + row.off0) * 0.5 + 0.5) * 16,
-      spr: (i + row.off0 * 3) % 3,                       // 3 角色轮换防同模
-      s: row.s * (0.97 + (Math.sin(i * 31.7) * 0.5 + 0.5) * 0.06),
-      phase: (i * 0.83 + row.off0 * 0.29) % 1,           // 步态错相位（单位=整个循环）
-      stride: 112 + (Math.sin(i * 17.9) * 0.5 + 0.5) * 22, // 每步 112~134px：撑满跨步帧的脚距
-      atkDur: 0.18 + (Math.sin(i * 13.7 + 5) * 0.5 + 0.5) * 0.10, // 攻击 4 帧每帧时长（0.18~0.28s）
-      atkStyle: (i + row.off0) % 2,                       // 攻击动作起点错开：有的先抬手有的先扑
-      jy: (Math.sin(i * 23.1 + 2) * 0.5 + 0.5) * 2 - 1,   // 脚线 ±1px 抖动
-      row,
-      /* ---- 每只丧尸独立状态（v1.6）：不再整群共用一个前沿 ---- */
-      zx: 0,            // 自己的前沿世界坐标（贴图右缘）
-      dist: 0,          // 自己走过的步程（步态驱动，脚不滑地）
-      atkT: 0,          // 自己的攻击动画时钟
-      attacking: false, // 是否正在挠人
-      minGap: row.gap * 0.55,  // 与同排前一只的最小间距（拥挤压缩到 55%）
-      prev,             // 同排前一只（更靠前的）
-    };
-    z.zx = Z.x - z.off;
+    const off = row.off0 + i * row.gap + (Math.sin(i * 47.3 + row.off0) * 0.5 + 0.5) * 16;
+    const z = createZombie(row, i, Z.x - off, prev);
     HORDE.push(z);
     prev = z;
   }
+  rowNextIndex.set(row, row.n);
 }
-/* 逻辑更新顺序：从前往后（off 小的先算），后排以前排为参照压缩间距 */
-const HORDE_ORDER = HORDE.slice().sort((a, b) => a.off - b.off);
+// 每排从前往后更新。补来的丧尸在同排队尾，也最后进入更新顺序。
+const HORDE_ORDER = HORDE.slice().sort((a, b) => b.zx - a.zx);
 window.__HORDE = HORDE;   // 调试句柄
+window.__gun = gun;
+window.__aim = aim;
 let camX = 0, tPrev = performance.now(), T = 0;
+
+function replenishHorde(row) {
+  let tail = null, insertAt = 0;
+  for (let i = 0; i < HORDE.length; i++) {
+    const z = HORDE[i];
+    if (z.row !== row) continue;
+    insertAt = i + 1;
+    if (z.hp > 0 && (!tail || z.zx < tail.zx)) tail = z;
+  }
+  const behindTail = tail ? tail.zx - row.gap : P.x - 600 - row.off0;
+  const spawnX = Math.min(camX - 160, behindTail);
+  const next = rowNextIndex.get(row);
+  rowNextIndex.set(row, next + 1);
+  const replacement = createZombie(row, next, spawnX, tail);
+  HORDE.splice(insertAt, 0, replacement);
+  HORDE_ORDER.push(replacement);
+}
+
+function clearFallenZombies() {
+  const visibleFor = HIT.beforeFall + FALL.duration + FALL.hold + FALL.fade;
+  for (let i = HORDE.length - 1; i >= 0; i--) {
+    const z = HORDE[i];
+    if (z.downAt === null || T - z.downAt < visibleFor) continue;
+    HORDE.splice(i, 1);
+    const orderedIndex = HORDE_ORDER.indexOf(z);
+    if (orderedIndex >= 0) HORDE_ORDER.splice(orderedIndex, 1);
+  }
+}
+
+function obstacleTop(obstacle) {
+  return DECK_Y - obstacle.h;
+}
+
+function deckSurfaceBelow(x, y) {
+  let floor = DECK_Y;
+  for (const obstacle of OBSTACLES) {
+    const top = obstacleTop(obstacle);
+    if (x + JUMP.halfWidth > obstacle.x && x - JUMP.halfWidth < obstacle.x + obstacle.w && y <= top) {
+      floor = Math.min(floor, top);
+    }
+  }
+  return floor;
+}
+
+function clipRunnerAtObstacle(from, to, y0, y1) {
+  if (from === to) return to;
+  const right = to > from;
+  let x = to;
+  for (const obstacle of OBSTACLES) {
+    const side = right ? obstacle.x - JUMP.halfWidth : obstacle.x + obstacle.w + JUMP.halfWidth;
+    const crossesSide = right ? from <= side && x > side : from >= side && x < side;
+    if (!crossesSide) continue;
+    const atSide = (side - from) / (to - from);
+    const feet = y0 + (y1 - y0) * atSide;
+    if (feet > obstacleTop(obstacle) + 0.1) x = side;
+  }
+  return x;
+}
+
+function moveRunner(dt, chase) {
+  const ax = chase ? Number(key.r) - Number(key.l) : 0;
+  if (ax) {
+    P.vx += ax * CFG.accel * (P.grounded ? 1 : 0.63) * dt;
+    P.dir = ax;
+  } else {
+    const friction = P.grounded ? CFG.fric : 480;
+    P.vx -= Math.sign(P.vx) * Math.min(Math.abs(P.vx), friction * dt);
+  }
+  if (!chase) P.vx = 0;
+  const handlingRifle = gun.owned && (gun.reload > 0 || ((key.fire || pointer.held) && gun.rounds > 0));
+  const moveSpeed = handlingRifle ? RIFLE.firingMoveSpeed : CFG.speed;
+  P.vx = clamp(P.vx, -moveSpeed, moveSpeed);
+
+  P.jumpBuffer = chase && key.jump ? JUMP.buffer : Math.max(0, P.jumpBuffer - dt);
+  key.jump = false;
+  if (!chase) P.launch = P.jumpBuffer = 0;
+  if (P.launch > 0) {
+    P.launch = Math.max(0, P.launch - dt);
+    if (P.launch === 0) {
+      P.vy = -JUMP.launchSpeed;
+      P.grounded = false;
+    }
+  } else if (P.grounded && P.jumpBuffer > 0) {
+    P.launch = JUMP.prep;
+    P.jumpBuffer = 0;
+  }
+
+  const previousX = P.x;
+  const wasGrounded = P.grounded;
+  const proposedY = P.y + (P.vy + JUMP.gravity * dt * 0.5) * dt;
+  P.vy += JUMP.gravity * dt;
+  const proposedX = clamp(P.x + P.vx * dt, 100, CFG.deckEnd - 42);
+  P.x = clipRunnerAtObstacle(P.x, proposedX, P.y, proposedY);
+  if (P.x !== proposedX) P.vx = 0;
+  const surface = deckSurfaceBelow(P.x, P.y + (P.vy < 0 ? 0.001 : -0.001));
+  P.grounded = P.vy >= 0 && proposedY >= surface;
+  if (P.grounded) {
+    if (!wasGrounded && P.vy > 120) {
+      P.landAt = T;
+      P.landX = P.x;
+      P.landY = surface;
+    }
+    P.y = surface;
+    P.vy = 0;
+  } else {
+    P.y = proposedY;
+  }
+  P.animT += dt * clamp(Math.abs(P.vx) / CFG.speed, 0, 1);
+  return Math.abs(P.x - previousX);
+}
+
+function zombieStepHeight(z, x = z.zx) {
+  const feetX = x - 63 * z.s;
+  let climb = 0;
+  for (const obstacle of OBSTACLES) {
+    const distance = Math.max(obstacle.x - feetX, feetX - obstacle.x - obstacle.w, 0);
+    const approach = clamp(1 - distance / 43, 0, 1);
+    climb = Math.max(climb, obstacle.h * approach * approach * (3 - 2 * approach));
+  }
+  return climb;
+}
+
+function zombieFeetY(z) {
+  return z.row.y + z.jy - z.stepLift;
+}
+
+function updateAim(dt) {
+  if (pointer.active) {
+    // 画布以视口左上角为原点，输入与渲染共用缩放。
+    aim.screenX = pointer.x / SC;
+    aim.screenY = pointer.y / SC;
+    const dx = aim.screenX + camX - P.x;
+    if (Math.abs(dx) > 0.001) aim.side = Math.sign(dx);
+    const dy = aim.screenY - playerShoulderY();
+    aim.pitch = Math.hypot(dx, dy) > 0.5 ? Math.atan2(dy, Math.abs(dx)) : 0;
+  } else {
+    aim.side = gun.owned ? -1 : P.dir;
+    aim.pitch = 0;
+  }
+  aim.dx = aim.side * Math.cos(aim.pitch);
+  aim.dy = Math.sin(aim.pitch);
+  aim.bodyPitch += (aim.pitch - aim.bodyPitch) * (1 - Math.exp(-dt * 24));
+  aim.turn += clamp(aim.side - aim.turn, -dt * 18, dt * 18);
+}
+
+function rayHitsEllipse(x, y, dx, dy, cx, cy, rx, ry) {
+  const ox = (x - cx) / rx, oy = (y - cy) / ry;
+  const ux = dx / rx, uy = dy / ry;
+  const a = ux * ux + uy * uy, b = ox * ux + oy * uy, c = ox * ox + oy * oy - 1;
+  if (c <= 0) return 0;
+  const disc = b * b - a * c;
+  if (b >= 0 || disc < 0) return Infinity;
+  return (-b - Math.sqrt(disc)) / a;
+}
+
+function rayHitsObstacle(x, y, dx, dy, obstacle) {
+  const left = obstacle.x, right = left + obstacle.w, top = obstacleTop(obstacle), bottom = DECK_Y;
+  const xt = Math.abs(dx) < 1e-6 ? null : [(left - x) / dx, (right - x) / dx];
+  const yt = Math.abs(dy) < 1e-6 ? null : [(top - y) / dy, (bottom - y) / dy];
+  if ((!xt && (x < left || x > right)) || (!yt && (y < top || y > bottom))) return Infinity;
+  const first = Math.max(0, xt ? Math.min(...xt) : -Infinity, yt ? Math.min(...yt) : -Infinity);
+  const last = Math.min(xt ? Math.max(...xt) : Infinity, yt ? Math.max(...yt) : Infinity);
+  return first <= last ? first : Infinity;
+}
+
+function castRifleShot() {
+  const x = P.x, y = playerShoulderY(), dx = aim.dx, dy = aim.dy;
+  const floorDistance = dy > 0 ? (DECK_Y + 1 - y) / dy : Infinity;
+  const floorX = x + dx * floorDistance;
+  const reachesDeck = floorDistance < RIFLE.reach && floorX >= 0 && floorX <= CFG.deckEnd;
+  let solidImpact = reachesDeck;
+  let length = reachesDeck ? floorDistance : RIFLE.reach;
+  for (const obstacle of OBSTACLES) {
+    const edge = rayHitsObstacle(x, y, dx, dy, obstacle);
+    if (edge < length) {
+      length = edge;
+      solidImpact = true;
+    }
+  }
+  let target = null;
+  let headshot = false;
+  for (const z of HORDE_ORDER) {
+    if (z.hp === 0 || Math.abs(x - z.zx) > RIFLE.reach + 100) continue;
+    const s = z.s, feet = zombieFeetY(z);
+    const head = rayHitsEllipse(x, y, dx, dy, z.zx - 59 * s, feet - 155 * s, 32 * s, 34 * s);
+    const chest = rayHitsEllipse(x, y, dx, dy, z.zx - 66 * s, feet - 94 * s, 27 * s, 47 * s);
+    const legs = rayHitsEllipse(x, y, dx, dy, z.zx - 62 * s, feet - 36 * s, 34 * s, 34 * s);
+    const body = Math.min(chest, legs);
+    const hit = Math.min(head, body);
+    if (hit < length) {
+      length = hit;
+      target = z;
+      headshot = head <= body;
+    }
+  }
+  const muzzle = RIFLE.muzzle - 4;
+  gun.lastShot = {
+    at: T, fromX: x + dx * muzzle, fromY: y + dy * muzzle, dirX: dx, dirY: dy,
+    toX: x + dx * length, toY: y + dy * length, drawTrail: length > muzzle,
+    hit: target !== null, headshot, deck: solidImpact && target === null,
+  };
+  gun.cases.push({at: T, x: x + dx * 17, y: y + dy * 17 - 7, vx: -aim.side * 74, spin: aim.side * 12});
+  if (target) {
+    const damage = headshot ? RIFLE.headDamage : RIFLE.bodyDamage;
+    gun.damageNumbers.push({
+      at: T, x: gun.lastShot.toX, y: gun.lastShot.toY,
+      damage, headshot, drift: Math.sign(dx) * 9,
+    });
+    target.hitAt = T;
+    target.hp = Math.max(0, target.hp - damage);
+    if (target.hp === 0) {
+      target.downAt = T;
+      gun.kills++;
+      replenishHorde(target.row);
+    }
+  }
+}
+
+function updateRifle(dt) {
+  if (!gun.owned) {
+    if (Math.abs(P.x - RIFLE.pickupX) > RIFLE.pickupRadius) return;
+    gun.owned = true;
+    gun.rounds = RIFLE.magazineSize;
+    gun.spare = RIFLE.spareMagazines;
+    gun.pickedAt = T;
+    updateAim(0);
+  }
+  gun.cooldown = Math.max(0, gun.cooldown - dt);
+  if (gun.reload > 0) {
+    gun.reload = Math.max(0, gun.reload - dt);
+    if (gun.reload > 0) return;
+    gun.rounds = RIFLE.magazineSize;
+    gun.spare--;
+  }
+  if (!(key.fire || pointer.held) || gun.rounds === 0 || gun.cooldown > 0) return;
+  gun.rounds--;
+  gun.cooldown = RIFLE.shotInterval;
+  castRifleShot();
+  if (gun.rounds === 0 && gun.spare > 0) gun.reload = RIFLE.reloadTime;
+}
+
+function hordeSpacingCap(z) {
+  while (z.prev && z.prev.hp === 0) z.prev = z.prev.prev;
+  return z.prev ? z.prev.zx - z.minGap : Infinity;
+}
 
 function grad(stops, x0, y0, x1, y1){
   const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -258,80 +600,94 @@ function tick(now){
   tPrev = now; T += dt;
 
   const chase = G.state === 'chase';
-  const ax = (chase && key.r ? 1 : 0) - (chase && key.l ? 1 : 0);
-  if (ax !== 0) { P.vx += ax * CFG.accel * dt; P.dir = ax; }
-  else {
-    const f = CFG.fric * dt;
-    if (Math.abs(P.vx) <= f) P.vx = 0; else P.vx -= Math.sign(P.vx) * f;
+  const walked = moveRunner(dt, chase);
+  clearFallenZombies();
+  while (gun.cases.length && T - gun.cases[0].at > 0.48) gun.cases.shift();
+  while (gun.damageNumbers.length && T - gun.damageNumbers[0].at >= DAMAGE_NUMBER_DURATION) {
+    gun.damageNumbers.shift();
   }
-  if (!chase) P.vx = 0;
-  P.vx = clamp(P.vx, -CFG.speed, CFG.speed);
-  P.x = clamp(P.x + P.vx * dt, 100, CFG.deckEnd - 42);
-  P.animT += dt * clamp(Math.abs(P.vx) / CFG.speed, 0, 1);   // 精灵帧时钟（满速=原片节奏）
+  updateAim(dt);
+  const looking = gun.owned && chase && (gun.rounds > 0 || gun.reload > 0);
+  const look = looking ? aim.dx * Math.min(174, VIEWW * 0.18) : P.dir * CFG.camLead;
+  const target = clamp(P.x + look - VIEWW / 2, 0, Math.max(0, CFG.deckEnd + 170 - VIEWW));
+  camX += (target - camX) * Math.min(1, dt * 4);
+  updateAim(0); // 枪口和判定用同一帧的镜头坐标。
 
-  /* 尸群推进（v1.6：每只丧尸独立判断）——接触到主角的才减速/停步挠人，
-     身后的照常走，追上前面停下的才被挤停：减速从前排一波波传到后排，不再整群齐刷刷 */
+  // 每只丧尸按和主角的距离决定追逐、跑动挥爪或近身抓击。
   G.hitCd = Math.max(0, G.hitCd - dt);
   G.flash = Math.max(0, G.flash - dt);
   if (chase) {
-    let contact = false, frontTip = -Infinity;
+    updateRifle(dt);
+    let strikeLanded = false, frontTip = -Infinity;
     for (const z of HORDE_ORDER) {
+      if (z.hp === 0) continue;
       const gap = P.x - z.zx;                       // 这只丧尸自己与主角的距离
-      const cap = z.prev ? z.prev.zx - z.minGap : Infinity;  // 不越过同排前一只
-      /* 挥手时机：接近过程中（150px 内）就抬起手挥，边挥边逼近；挣脱出 185 才放下 */
-      if (z.attacking) {
-        if (gap > CFG.atkExit) { z.attacking = false; z.atkT = 0; }
-      } else if (gap <= CFG.atkStart) {
-        z.attacking = true;
-      }
-      if (z.attacking) z.atkT += dt;                // 动画时钟每只独立
-      if (z.attacking && gap <= CFG.atkDist) contact = true;  // 正好触及主角→这一下挠中
-      /* 移动：恒定追速（站立/奔跑同一速度），贴脸停步（此时正好挠中），接近区间蹑行 */
-      let spd;
-      if (gap <= CFG.atkDist) {
-        spd = 0;
-      } else if (gap <= CFG.slowDist) {
-        spd = Math.max(24, (gap - CFG.atkDist) / (CFG.slowDist - CFG.atkDist) * CFG.hordeWalk);  // 自己接近了→自己减速
+      const cap = hordeSpacingCap(z);
+      // 用同一个距离判定驱动减速和起手。后排挤队时的减速单独处理。
+      const attacking = gap < (z.attacking ? CFG.attackRunExit : CFG.slowDist);
+      const touching = gap <= CFG.atkDist;
+      const runningAttack = attacking && !touching;
+      if (runningAttack && (!z.attacking || z.strikeT !== null)) z.attackRunDist = 0;
+      z.attacking = attacking;
+      if (touching) {
+        z.strikeT = z.strikeT === null ? 0 : z.strikeT + dt;
+        const duration = ATTACK_SEQUENCES[z.attackPattern].length * z.atkDur;
+        if (z.strikeT >= duration) {
+          z.strikeT -= duration;
+          if (Math.abs(P.y - zombieFeetY(z)) <= 85) strikeLanded = true;
+        }
       } else {
-        spd = CFG.hordeWalk;
+        z.strikeT = null;
+      }
+      let spd = CFG.hordeWalk;
+      if (touching) {
+        spd = 0;
+      } else if (runningAttack) {
+        const gapScale = clamp((gap - CFG.atkDist) / (CFG.attackRunReach - CFG.atkDist), 0, 1);
+        spd = Math.max(CFG.attackRunMin, gapScale * CFG.attackRunSpeed);
       }
       if (cap - z.zx < 44) spd = Math.min(spd, Math.max(0, (cap - z.zx) * 4));  // 快挤上前一只了→温柔收步
       const nx = Math.min(z.zx + spd * dt, cap);
+      z.stepLift = zombieStepHeight(z, nx);
       z.dist += nx - z.zx;                          // 步程只累计实际走的距离
+      if (runningAttack) {
+        // 和渲染共用同一个步程。当挥爪帧播完且还够得着主角时，这一爪命中。
+        const {swipeEnd, frames} = ATTACK_RUN;
+        const previousSwipe = Math.floor((attackRunStep(z) - swipeEnd) / frames);
+        z.attackRunDist += Math.max(0, nx - z.zx);
+        const finishedSwipe = Math.floor((attackRunStep(z) - swipeEnd) / frames) > previousSwipe;
+        if (finishedSwipe && P.x - nx <= CFG.attackRunReach && Math.abs(P.y - zombieFeetY(z)) <= 85) {
+          strikeLanded = true;
+        }
+      }
       z.zx = nx;
       if (z.zx > frontTip) frontTip = z.zx;
     }
     Z.x = frontTip;                                 // 尸群前沿=离主角最近的那只
-    if (contact && G.hitCd <= 0) {                  // 有丧尸挠中一下就掉血（共用无敌帧）
+    if (strikeLanded && G.hitCd <= 0) {
       G.hp -= 2000; G.hitCd = 0.9; G.flash = 0.45;
-      P.x = Math.min(P.x + 34, CFG.deckEnd - 42);   // 被挠中一下向右踉跄
+      const knockback = Math.min(Math.max(P.x + 34, Z.x + 62), CFG.deckEnd - 42);
+      P.x = clipRunnerAtObstacle(P.x, knockback, P.y, P.y);
       if (G.hp <= 0) { G.hp = 0; G.state = 'dead'; }
     }
-    /* 尸墙是一堵实体墙：主角无法从左边穿过前沿（旧版穿过尸群后在空地上掉血，不合逻辑）。
-       往左冲到贴脸（gap≤32）即被挡住并掉血，掉血把主角向右踉跄推离前沿 */
-    if (P.x < Z.x + 32) {
-      P.x = Z.x + 32;                                              // 被尸群挡住：推进不过去
-      if (G.hitCd <= 0) {
-        G.hp -= 2000; G.hitCd = 0.9; G.flash = 0.45;
-        P.x = Math.min(Z.x + 62, CFG.deckEnd - 42);                // 被抓时向右踉跄
-        if (G.hp <= 0) { G.hp = 0; G.state = 'dead'; }
-      }
-    }
-    if (P.x >= CFG.deckEnd - 45) G.state = 'win';
+    // 尸墙仍会挡住玩家，伤害统一由攻击动画结算。
+    P.x = clipRunnerAtObstacle(P.x, Math.max(P.x, Z.x + 32), P.y, P.y);
+    if (P.x >= CFG.deckEnd - 45 && P.grounded) G.state = 'win';
   } else if (G.state === 'win') {
     let frontTip = -Infinity;
     for (const z of HORDE_ORDER) {
-      const cap = z.prev ? z.prev.zx - z.minGap : Infinity;
+      if (z.hp === 0) continue;
+      const cap = hordeSpacingCap(z);
       const nx = Math.min(z.zx + CFG.hordeWalk * dt, cap);
       z.dist += nx - z.zx; z.zx = nx;
+      z.stepLift = zombieStepHeight(z);
       if (z.zx > frontTip) frontTip = z.zx;
     }
     Z.x = frontTip;
   }
 
-  const target = clamp(P.x + P.dir * CFG.camLead - VIEWW / 2, 0, Math.max(0, CFG.deckEnd + 170 - VIEWW));
-  camX += (target - camX) * Math.min(1, dt * 4);
-
+  updateAim(0);
+  if (P.grounded && P.vx * aim.side < -7) P.backStepDist += walked;
   draw();
   requestAnimationFrame(tick);
 }
@@ -382,9 +738,13 @@ function draw(){
     }
   }
 
-  /* --- 海面（渐变，栏杆后可见） --- */
-  ctx.fillStyle = grad(C.seaStops, 0, 219, 0, 368);
-  ctx.fillRect(0, 219.6, VIEWW, 147);
+  /* --- 海面（栏杆后与码头尽头外共用一块连续底色） --- */
+  const seaTop = 219.6, openWaterX = Math.max(0, CFG.deckEnd - camX);
+  ctx.fillStyle = grad(C.seaStops, 0, 219, 0, 495);
+  ctx.beginPath();
+  ctx.rect(0, seaTop, VIEWW, 368 - seaTop);
+  if (openWaterX < VIEWW) ctx.rect(openWaterX, seaTop, VIEWW - openWaterX, 495 - seaTop);
+  ctx.fill();
 
   /* --- 太阳倒影柱 + 波光 --- */
   const refl = ctx.createLinearGradient(0, 219, 0, 285);
@@ -452,15 +812,6 @@ function draw(){
     sh.addColorStop(1, 'rgba(75,64,88,0)');
     ctx.fillStyle = sh;
     ctx.fillRect(sx0, 450, sbE - sx0, 50);
-  }
-
-  /* 尽头外的开阔海面（填补甲板以下到水面之间的空档） */
-  if (CFG.deckEnd - camX < sx1) {
-    const ow = ctx.createLinearGradient(0, 368, 0, 495);
-    ow.addColorStop(0, 'rgb(124,100,135)');
-    ow.addColorStop(1, 'rgb(96,78,92)');
-    ctx.fillStyle = ow;
-    ctx.fillRect(Math.max(sx0, CFG.deckEnd - camX), 368, sx1 - Math.max(sx0, CFG.deckEnd - camX), 127);
   }
 
   /* 桥腿 + X 撑 + 横梁（到码头尽头为止） */
@@ -542,8 +893,8 @@ function draw(){
   /* --- 栏杆（在甲板后沿，到尽头为止） --- */
   drawRailing(sx0, Math.min(sx1, CFG.deckEnd - camX));
 
-  /* --- 尽头装饰：NO DIVING 标牌 + 救生圈 --- */
-  if (CFG.deckEnd - camX > sx0 && CFG.deckEnd - camX < sx1 + 200) drawSignBuoy(CFG.deckEnd - camX);
+  /* 两件装饰固定在各自的栏杆位置，由画布边缘自然裁切。 */
+  drawSignBuoy(CFG.deckEnd - camX);
 
   /* --- 路灯 --- */
   {
@@ -560,14 +911,21 @@ function draw(){
     }
   }
 
+  drawObstacles();
+  drawRiflePickup();
+
   /* --- 尸群 --- */
   drawHorde();
+  drawShot();
 
   /* --- 主角 --- */
+  drawLandingDust();
   drawRunner();
+  drawDamageNumbers();
 
   /* --- HUD / 结算 --- */
   drawHUD();
+  drawCrosshair();
 }
 
 /* ---- 甲板 ---- */
@@ -688,6 +1046,257 @@ function drawBraces(ax, bx){
   ctx.beginPath(); ctx.moveTo(bx, 474); ctx.lineTo(ax, 606); ctx.stroke();
 }
 
+function drawWoodCrate(x, top, w, h) {
+  const frontY = top + 7, faceH = h - 7;
+  ctx.fillStyle = '#ba8b58';
+  ctx.beginPath();
+  ctx.moveTo(x, frontY); ctx.lineTo(x + 7, top); ctx.lineTo(x + w - 4, top);
+  ctx.lineTo(x + w, frontY); ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#503126';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = grad([[frontY, [145,99,66]], [DECK_Y, [92,61,48]]], x, frontY, x, DECK_Y);
+  ctx.fillRect(x, frontY, w, faceH);
+  ctx.strokeRect(x, frontY, w, faceH);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 2, frontY + 2, w - 4, faceH - 4);
+  ctx.clip();
+  for (let i = 1; i <= 3; i++) {
+    const seam = frontY + faceH * i / 4;
+    ctx.fillStyle = 'rgba(65,40,29,0.64)';
+    ctx.fillRect(x, seam, w, 1);
+    ctx.fillStyle = 'rgba(233,182,114,0.28)';
+    ctx.fillRect(x + 2, seam + 1, w - 4, 1);
+  }
+  ctx.strokeStyle = '#55392f';
+  ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.moveTo(x + 3, DECK_Y - 2); ctx.lineTo(x + w - 4, frontY + 3); ctx.stroke();
+  ctx.strokeStyle = '#a77a53';
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(x + 3, DECK_Y - 2); ctx.lineTo(x + w - 4, frontY + 3); ctx.stroke();
+  ctx.fillStyle = '#b28a60';
+  ctx.fillRect(x + 3, frontY + 1, 6, faceH);
+  ctx.fillRect(x + w - 9, frontY + 1, 6, faceH);
+  ctx.fillStyle = '#49362f';
+  for (const edge of [x + 6, x + w - 6]) {
+    for (const sy of [frontY + 6, DECK_Y - 6]) ctx.fillRect(edge - 1, sy, 2, 2);
+  }
+  ctx.restore();
+}
+
+function drawLifebuoy(x, y, r) {
+  ctx.lineWidth = r * 0.68 + 3;
+  ctx.strokeStyle = '#57392e';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = r * 0.68;
+  ctx.strokeStyle = '#d2774e';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f6d6a2';
+  for (let i = 0; i < 4; i++) {
+    const angle = i * Math.PI / 2 + 0.48;
+    ctx.beginPath(); ctx.arc(x, y, r, angle, angle + 0.36); ctx.stroke();
+  }
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,237,185,0.5)';
+  ctx.beginPath(); ctx.arc(x, y, r * 1.30, 3.55, 5.45); ctx.stroke();
+}
+
+function drawBuoyStack(x, top, w) {
+  const baseHeight = 21;
+  drawWoodCrate(x, DECK_Y - baseHeight, w, baseHeight);
+  // 窄木架固定三只叠放的救生圈，并让架顶和落脚面齐平。
+  ctx.fillStyle = '#644334';
+  for (const side of [x + 2, x + w - 7]) ctx.fillRect(side, top + 3, 5, DECK_Y - baseHeight - top);
+  for (let i = 2; i >= 0; i--) {
+    drawLifebuoy(x + w / 2 + (i % 2 ? 3 : -1), top + 18 + i * 17, 11.5);
+  }
+  ctx.fillStyle = '#aa7e51';
+  ctx.fillRect(x, top, w, 4);
+  ctx.fillStyle = '#634334';
+  ctx.fillRect(x, top + 4, w, 2);
+  ctx.fillStyle = '#ddb782';
+  ctx.fillRect(x + 2, top + 1, w - 4, 1);
+}
+
+function drawObstacles() {
+  ctx.save();
+  for (const [i, obstacle] of OBSTACLES.entries()) {
+    const {w, h, kind} = obstacle;
+    const x = obstacle.x - camX, top = obstacleTop(obstacle);
+    if (x + w < -45 || x > VIEWW + 45) continue;
+    ctx.fillStyle = 'rgba(61,37,26,0.31)';
+    ctx.beginPath(); ctx.ellipse(x + w * 0.55, DECK_Y + 1, w * 0.61, 5, 0, 0, Math.PI * 2); ctx.fill();
+    if (kind === 'ring') {
+      ctx.fillStyle = '#6d594a';
+      rr(x + 2, DECK_Y - 8, w - 4, 8, 2); ctx.fill();
+      drawLifebuoy(x + w / 2, top + 17, 13);
+    } else if (kind === 'ringStack') {
+      drawBuoyStack(x, top, w);
+    } else {
+      drawWoodCrate(x, top, w, h);
+      if (kind === 'cargo') {
+        ctx.fillStyle = '#bea35e';
+        ctx.fillRect(x + w * 0.42, top + 13, 16, 9);
+        ctx.fillStyle = '#74583d';
+        ctx.fillRect(x + w * 0.42 + 3, top + 17, 10, 1.6);
+      }
+    }
+    if (i === 0 && P.x < obstacle.x + 16 && obstacle.x - P.x < 310) {
+      const center = x + w / 2;
+      ctx.fillStyle = 'rgba(48,30,29,0.85)';
+      rr(center - 61, top - 28, 122, 21, 6); ctx.fill();
+      ctx.fillStyle = '#ffedc9';
+      ctx.font = '700 11px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('W / ↑  跳过木箱', center, top - 14);
+    }
+  }
+  ctx.restore();
+}
+
+function drawLandingDust() {
+  const age = T - P.landAt;
+  if (age < 0 || age >= 0.22) return;
+  ctx.save();
+  ctx.globalAlpha = (1 - age / 0.22) * 0.48;
+  ctx.fillStyle = '#e4b778';
+  for (let i = 0; i < 5; i++) {
+    const x = P.landX - camX + (i - 2) * (6 + age * 42);
+    const y = P.landY - 1 - (12 + i % 2 * 19) * age;
+    ctx.beginPath(); ctx.ellipse(x, y, 2.2 + age * 7, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRiflePickup() {
+  if (gun.owned) return;
+  const x = RIFLE.pickupX - camX;
+  if (x < -100 || x > VIEWW + 100) return;
+  ctx.save();
+  const glow = ctx.createRadialGradient(x, 389, 4, x, 389, 61);
+  glow.addColorStop(0, 'rgba(255,222,146,0.30)');
+  glow.addColorStop(1, 'rgba(255,222,146,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 61, 354, 122, 61);
+  ctx.fillStyle = 'rgba(51,30,22,0.29)';
+  ctx.beginPath();
+  ctx.ellipse(x, 397, 51, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.drawImage(IMG['gun/rifle'], x - 52, 366, 104, 31);
+  ctx.drawImage(IMG['gun/magazine'], x + 49, 377, 10, 21);
+  if (Math.abs(P.x - RIFLE.pickupX) < 350) {
+    ctx.font = '700 12px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(43,27,32,0.84)';
+    rr(x - 53, 337, 106, 23, 6);
+    ctx.fill();
+    ctx.fillStyle = '#ffe6b8';
+    ctx.fillText('步枪 · 靠近拾取', x, 352);
+  }
+  ctx.restore();
+}
+
+function drawShot() {
+  for (const casing of gun.cases) {
+    const t = T - casing.at;
+    ctx.save();
+    ctx.globalAlpha = clamp(1 - t / 0.48, 0, 1);
+    ctx.translate(casing.x - camX + casing.vx * t, casing.y - 105 * t + 295 * t * t);
+    ctx.rotate(casing.spin * t);
+    ctx.fillStyle = '#f7c272';
+    ctx.fillRect(-3, -1.15, 6, 2.3);
+    ctx.fillStyle = '#995e3f';
+    ctx.fillRect(1.5, -1.15, 1.5, 2.3);
+    ctx.restore();
+  }
+  const shot = gun.lastShot;
+  if (!shot) return;
+  const age = T - shot.at;
+  const fromX = shot.fromX - camX, toX = shot.toX - camX;
+  if (age >= 0.10) return;
+  const fade = 1 - age / 0.10;
+  ctx.save();
+  if (shot.drawTrail) {
+    ctx.globalAlpha = fade * 0.63;
+    ctx.strokeStyle = '#ffe4a6';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(fromX, shot.fromY);
+    ctx.lineTo(toX, shot.toY);
+    ctx.stroke();
+  }
+  if (shot.hit || shot.deck) {
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = shot.hit ? '#ffe2aa' : '#e9a66c';
+    ctx.lineWidth = 1.7;
+    const spread = 5 + age * 36;
+    ctx.beginPath();
+    ctx.moveTo(toX - spread, shot.toY - 4);
+    ctx.lineTo(toX - 2, shot.toY - 1);
+    ctx.moveTo(toX + 2, shot.toY + 1);
+    ctx.lineTo(toX + spread * 0.7, shot.toY + spread);
+    ctx.moveTo(toX + 1, shot.toY - 2);
+    ctx.lineTo(toX + spread, shot.toY - spread * 0.8);
+    ctx.stroke();
+  }
+  if (age < 0.06) {
+    ctx.globalAlpha = 1 - age / 0.06;
+    // 曳光留在射出的轨迹上，枪口火光随腾空中的枪移动。
+    const muzzle = RIFLE.muzzle - 4 * Math.exp(-age * 26);
+    ctx.translate(P.x - camX + aim.dx * muzzle, playerShoulderY() + aim.dy * muzzle);
+    ctx.rotate(Math.atan2(aim.dy, aim.dx));
+    ctx.fillStyle = '#fbb265';
+    ctx.beginPath();
+    ctx.moveTo(-4, 0); ctx.lineTo(1, -4); ctx.lineTo(12, -9); ctx.lineTo(10, -3);
+    ctx.lineTo(25, 0); ctx.lineTo(10, 4); ctx.lineTo(11, 9); ctx.lineTo(1, 4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff5cf';
+    ctx.beginPath();
+    ctx.moveTo(-3, 0); ctx.lineTo(6, -3); ctx.lineTo(17, 0); ctx.lineTo(6, 3);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDamageNumbers() {
+  if (gun.damageNumbers.length === 0) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#3d221e';
+  ctx.lineWidth = 3.2;
+  for (const {at, x, y, damage, headshot, drift} of gun.damageNumbers) {
+    const progress = clamp((T - at) / DAMAGE_NUMBER_DURATION, 0, 1);
+    const rise = 1 - Math.pow(1 - progress, 1.7);
+    const px = x - camX + drift * progress, py = y - 12 - 35 * rise;
+    ctx.globalAlpha = clamp((1 - progress) / 0.37, 0, 1);
+    ctx.fillStyle = headshot ? '#ff4747' : '#ff947a';
+    ctx.font = headshot ? '900 23px Arial, sans-serif' : '800 19px Arial, sans-serif';
+    ctx.strokeText(String(damage), px, py);
+    ctx.fillText(String(damage), px, py);
+  }
+  ctx.restore();
+}
+
+function drawCrosshair() {
+  const showing = gun.owned && pointer.inside && G.state === 'chase';
+  cv.classList.toggle('aiming', showing);
+  if (!showing) return;
+  const x = aim.screenX, y = aim.screenY;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y); ctx.lineTo(x - 3.4, y);
+  ctx.moveTo(x + 3.4, y); ctx.lineTo(x + 10, y);
+  ctx.moveTo(x, y - 10); ctx.lineTo(x, y - 3.4);
+  ctx.moveTo(x, y + 3.4); ctx.lineTo(x, y + 10);
+  ctx.strokeStyle = 'rgba(42,27,25,0.84)'; ctx.lineWidth = 3.3; ctx.stroke();
+  ctx.strokeStyle = '#fff0d0'; ctx.lineWidth = 1.25; ctx.stroke();
+  ctx.restore();
+}
+
 /* ---- 主角（原视频逐帧精灵动画） ----
    素材：run_sheet.png 4×2 格，帧 0-5 = 原片 30fps 六张原画一整圈（节奏0.2s），帧 6 = 站立待机
    锚点：格内头部基准 x=125，地面接触线 y=451；朝向右，向左时水平翻转 */
@@ -696,36 +1305,275 @@ const SPR = {
   groundY: 441, anchorX: 146, fps: 30,
   scale: 0.4,
 };
+const RUN_HIP_CUTS = [272, 272, 270, 262, 251, 254];
+// 每张旧跑步图只保留上身和大衣下摆，避开旁边伸出去的旧腿。
+const UNARMED_COAT = [
+  [260, 94, 168, 299], [260, 95, 165, 305], [258, 92, 160, 304],
+  [255, 99, 157, 298], [253, 93, 148, 291], [259, 97, 149, 287], [270, 102, 190, 294],
+];
+const UPPER = {cell: 256, anchorX: 120, hem: 234, scale: 0.52, waist: -62};
+const JUMP_BODY = {cell: 256, columns: 3, frames: 9, center: 128, ground: 240, scale: 0.80};
+// 下摆轮廓按徒手跳跃各帧的原图坐标记录，保留手臂和外套。
+const UNARMED_JUMP_COAT = [
+  [[0,187],[100,187],[124,195],[135,178],[256,178]],
+  [[0,178],[108,178],[132,184],[139,173],[256,173]],
+  [[0,178],[105,178],[108,183],[134,189],[143,162],[256,162]],
+  [[0,190],[104,190],[108,197],[135,201],[143,177],[256,177]],
+  [[0,189],[105,189],[107,200],[133,201],[143,178],[256,178]],
+  [[0,178],[110,178],[113,181],[138,185],[143,166],[256,166]],
+  [[0,161],[102,161],[106,163],[132,167],[136,150],[256,150]],
+  [[0,178],[110,178],[135,184],[143,160],[161,164],[256,164]],
+  [[0,164],[110,164],[114,167],[138,172],[144,156],[256,156]],
+];
+const JUMP_LEGS = {
+  cell: 256, columns: 3, frames: 9, center: 128, ground: 240, scale: 0.50,
+  waistTop: [163, 137, 132, 147, 160, 131, 110, 141, 116],
+};
 ready.then(() => { SPR.img = IMG['run_sheet']; });
 
+function jumpFrame() {
+  if (P.launch > 0) return 0;
+  if (!P.grounded) {
+    const speed = P.vy / JUMP.launchSpeed;
+    if (speed < -0.72) return 1;
+    if (speed < -0.28) return 2;
+    if (speed < -0.03) return 3;
+    if (speed < 0.25) return 4;
+    if (speed < 0.62) return 5;
+    return 6;
+  }
+  const sinceLanding = T - P.landAt;
+  if (sinceLanding < JUMP.land * 0.47) return 7;
+  if (sinceLanding < JUMP.land) return 8;
+  return null;
+}
+
+function playerShoulderY() {
+  const legs = gun.owned ? heroLegPose(Math.abs(P.vx) > CFG.speed * 0.02, aim.side, jumpFrame()) : null;
+  const offset = armedWaistY(legs) - UPPER.waist;
+  return P.y - DECK_Y + RIFLE.pivotY + offset;
+}
+
+function runnerFrame(dir, moving) {
+  if (!moving) return 6;
+  const frame = Math.floor(P.animT * SPR.fps) % SPR.n;
+  return Math.sign(P.vx) === dir ? frame : SPR.n - 1 - frame;
+}
+
+function drawUpperPose(sheet, cols, frame) {
+  const c = UPPER.cell;
+  const x = -UPPER.anchorX * UPPER.scale, y = -UPPER.hem * UPPER.scale, size = c * UPPER.scale;
+  ctx.drawImage(sheet, frame % cols * c, Math.floor(frame / cols) * c, c, c, x, y, size, size);
+}
+
+function drawPantsWaist(sheet, sx, sy, layout, frame) {
+  const {center, ground, scale, waistTop} = layout;
+  const beltY = waistTop[frame];
+  const waistY = (beltY - ground) * scale;
+  // 沿整段裤腰保留衣摆内的搭接，脚底仍按原帧对齐。
+  ctx.drawImage(sheet, sx + center - 18, sy + beltY + 4, 36, 5,
+    -18 * scale, waistY - 7, 36 * scale, 10);
+}
+
+function drawJumpSprite(sheet, layout, frame, extendWaist = false) {
+  const {cell, columns, center, ground, scale} = layout;
+  const sx = frame % columns * cell, sy = Math.floor(frame / columns) * cell;
+  if (extendWaist) drawPantsWaist(sheet, sx, sy, layout, frame);
+  ctx.drawImage(sheet, sx, sy, cell, cell, -center * scale, -ground * scale, cell * scale, cell * scale);
+}
+
+function heroLegPose(moving, facing, jump = null) {
+  const jumpSheet = IMG['gun/hero_jump_legs'];
+  if (jump !== null && hasAtlas(jumpSheet, JUMP_LEGS)) {
+    return {sheet: jumpSheet, layout: JUMP_LEGS, frame: jump, direction: facing};
+  }
+  const backing = moving && P.vx * facing < 0;
+  const sheet = IMG[backing ? 'gun/hero_backpedal' : 'gun/hero_forward'];
+  const layout = backing ? BACKPEDAL : FORWARD_LEGS;
+  if (!hasAtlas(sheet, layout)) return null;
+  const stride = Math.floor(P.animT * SPR.fps * 8 / SPR.n) % 8;
+  const frame = backing ? Math.floor(P.backStepDist / BACKPEDAL.frameDist) % layout.frames
+    : moving ? stride : layout.frames - 1;
+  return {sheet, layout, frame, direction: backing ? -facing : facing};
+}
+
+function armedWaistY(legs) {
+  if (!legs) return UPPER.waist;
+  const {layout, frame} = legs;
+  // 衣摆跟着当帧裤腰走，跑步、转身和落地时都盖过裤腰。
+  return (layout.waistTop[frame] - layout.ground) * layout.scale + 6;
+}
+
+function drawHeroLegs(legs, extendWaist = true) {
+  if (!legs) return false;
+  const {sheet, layout, frame, direction} = legs;
+  ctx.save();
+  ctx.scale(direction, 1);
+  if (layout === JUMP_LEGS) ctx.filter = 'brightness(0.85)'; // 跳跃素材对齐跑步裤装的色调。
+  drawJumpSprite(sheet, layout, frame, extendWaist);
+  ctx.restore();
+  return true;
+}
+
+function drawUnarmedJump(jump, dir) {
+  const legs = heroLegPose(false, dir, jump);
+  const sharedLegs = legs?.layout === JUMP_LEGS;
+  if (sharedLegs) drawHeroLegs(legs, false);
+  ctx.scale(dir, 1);
+  if (sharedLegs) {
+    if (jump === 0) ctx.translate(0, 2); // 屈膝时衣摆贴住裤腰。
+    const {cell, center, ground, scale} = JUMP_BODY;
+    ctx.beginPath();
+    ctx.moveTo(-center * scale, -ground * scale);
+    for (const [x, y] of UNARMED_JUMP_COAT[jump]) {
+      ctx.lineTo((x - center) * scale, (y - ground) * scale);
+    }
+    ctx.lineTo((cell - center) * scale, -ground * scale);
+    ctx.closePath();
+    ctx.clip();
+  }
+  drawJumpSprite(IMG.hero_jump, JUMP_BODY, jump);
+}
+
 function drawRunner(){
-  const feetX = P.x - camX, feetY = 397;
+  const feetX = P.x - camX, feetY = P.y;
   const sf = clamp(Math.abs(P.vx) / CFG.speed, 0, 1);
-  const dir = P.dir >= 0 ? 1 : -1;
+  const dir = aim.side;
+  const jump = jumpFrame();
 
   /* 接触阴影（画面内程序绘制，帧间一致） */
-  ctx.fillStyle = 'rgba(40,25,30,' + (0.12 + 0.10 * sf).toFixed(3) + ')';
+  const shadowY = deckSurfaceBelow(P.x, feetY - 0.001) + 2;
+  const height = clamp((shadowY - feetY) / 110, 0, 1);
+  ctx.fillStyle = 'rgba(40,25,30,' + ((0.12 + 0.10 * sf) * (1 - 0.64 * height)).toFixed(3) + ')';
   ctx.beginPath();
-  ctx.ellipse(feetX + 2 * dir, 399, 24 + 10 * sf, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(feetX + 2 * dir, shadowY, (24 + 10 * sf) * (1 - 0.27 * height), 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (!SPR.img) return;
-  /* 帧：满速按原片 30fps 播；待机停在触地帧 0 并加轻微呼吸浮动 */
-  let fi, bobY = 0;
-  if (sf > 0.02) {
-    fi = Math.floor(P.animT * SPR.fps) % SPR.n;
-  } else {
-    fi = 6;   /* 站立待机帧（AI 改姿生成） */
-    bobY = Math.sin(T * 2.2) * 1.6;
+  if (gun.owned && IMG['gun/aim_torso'].width === UPPER.cell * 3 && IMG['gun/aim_arms'].width > 1) {
+    drawArmedRunner(feetX, feetY, sf, jump);
+    return;
   }
+  if (jump !== null && hasAtlas(IMG.hero_jump, JUMP_BODY)) {
+    ctx.save();
+    ctx.translate(feetX, feetY);
+    drawUnarmedJump(jump, dir);
+    ctx.restore();
+    return;
+  }
+  /* 帧：满速按原片 30fps 播；待机停在触地帧 0 并加轻微呼吸浮动 */
+  const moving = sf > 0.02;
+  const fi = runnerFrame(dir, moving);
+  const bobY = fi === 6 ? Math.sin(T * 2.2) * 1.6 : 0;
   const sx = (fi % SPR.cols) * SPR.cw, sy = Math.floor(fi / SPR.cols) * SPR.ch;
   const s = SPR.scale;
 
   ctx.save();
-  ctx.translate(feetX, feetY + bobY);
+  ctx.translate(feetX, feetY);
+  const legsDrawn = drawHeroLegs(heroLegPose(moving, dir));
+  ctx.translate(0, bobY);
   ctx.scale(dir * s, s);
+  if (legsDrawn) {
+    const [top, left, right, hem] = UNARMED_COAT[fi];
+    ctx.beginPath();
+    ctx.rect(-SPR.anchorX, -SPR.groundY, SPR.cw, top);
+    ctx.rect(left - SPR.anchorX, top - SPR.groundY, right - left, hem - top);
+    ctx.clip();
+  }
   ctx.drawImage(SPR.img, sx, sy, SPR.cw, SPR.ch, -SPR.anchorX, -SPR.groundY, SPR.cw, SPR.ch);
   ctx.restore();
+}
+
+function drawArmedRunner(x, feetY, speedFraction, jump) {
+  const shotAge = gun.lastShot ? T - gun.lastShot.at : Infinity;
+  const moving = speedFraction > 0.02;
+  const fi = runnerFrame(aim.side, moving);
+  const reloadSheet = IMG['gun/hero_reload'];
+  const reloading = gun.reload > 0 && shotAge > 0.07 && reloadSheet.width === UPPER.cell * 3;
+  const legs = heroLegPose(moving, aim.side, jump);
+
+  ctx.save();
+  ctx.translate(x, feetY);
+  if (!drawHeroLegs(legs)) {
+    ctx.save();
+    const cut = moving ? RUN_HIP_CUTS[fi] : 266;
+    const lowerH = SPR.ch - cut, lowerY = (cut - SPR.groundY) * SPR.scale;
+    const sx = fi % SPR.cols * SPR.cw, sy = Math.floor(fi / SPR.cols) * SPR.ch;
+    ctx.scale(aim.side, 1);
+    ctx.drawImage(SPR.img, sx, sy + cut, SPR.cw, lowerH,
+      -SPR.anchorX * SPR.scale, lowerY, SPR.cw * SPR.scale, lowerH * SPR.scale);
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(0, armedWaistY(legs));
+  if (reloading) {
+    ctx.scale(aim.side, 1);
+    const progress = clamp(1 - gun.reload / RIFLE.reloadTime, 0, 1);
+    const cell = Math.min(5, Math.floor(progress * 6));
+    drawUpperPose(reloadSheet, 3, cell);
+  } else if (Math.abs(aim.turn - aim.side) > 0.025 && IMG['gun/hero_turn'].width === UPPER.cell * 5) {
+    drawUpperPose(IMG['gun/hero_turn'], 5, Math.round(clamp((aim.turn + 1) * 2, 0, 4)));
+  } else {
+    ctx.scale(aim.side, 1);
+    const pitch = aim.bodyPitch;
+    const pose = pitch < -0.62 ? 0 : pitch > 0.62 ? 2 : 1;
+    // 用实体转轴延续关键姿势之间的俯仰，避免两张脸半透明重叠。
+    ctx.rotate(pitch * 0.14 - [ -0.06, 0, 0.07 ][pose]);
+    drawUpperPose(IMG['gun/aim_torso'], 3, pose);
+  }
+  ctx.restore();
+
+  if (!reloading) {
+    const art = IMG['gun/aim_arms'];
+    const recoil = 4 * Math.exp(-shotAge * 26);
+    ctx.translate(0, playerShoulderY() - feetY);
+    ctx.scale(aim.side, 1);
+    ctx.rotate(aim.pitch);
+    ctx.drawImage(art, -8 - recoil, -5, 66, 66 * art.height / art.width);
+  }
+  ctx.restore();
+}
+
+function hasAtlas(sheet, {cell, columns, frames}) {
+  return sheet.width === cell * columns && sheet.height === cell * Math.ceil(frames / columns);
+}
+
+function drawZombieMotion(z, sheet, layout, frame, opacity, recoil = 0) {
+  const {cell, columns, ground, front} = layout;
+  const scale = 198 * z.s / 208;
+  const x = z.zx - camX - front * scale - recoil, y = zombieFeetY(z) - ground * scale;
+  ctx.save();
+  if (z.row.dark >= 0) ctx.filter = 'brightness(' + [0.46, 0.57, 0.70, 0.84][z.row.dark] + ')';
+  ctx.globalAlpha = opacity;
+  ctx.drawImage(sheet, frame % columns * cell, Math.floor(frame / columns) * cell, cell, cell,
+    x, y, cell * scale, cell * scale);
+  ctx.restore();
+}
+
+function drawZombieHit(z, age) {
+  if (age >= HIT.duration) return false;
+  const sheet = IMG[HIT_ATLASES[z.spr].replace('.png', '')];
+  if (!hasAtlas(sheet, HIT)) return false;
+  const phase = clamp(age / HIT.duration, 0, 1);
+  const frame = Math.min(HIT.frames - 1, Math.floor(phase * HIT.frames));
+  const recoil = Math.sin(phase * Math.PI) * 4 * z.s;
+  ctx.fillStyle = 'rgba(40,25,30,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(z.zx - camX - 63 * z.s - recoil, zombieFeetY(z), 31 * z.s, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawZombieMotion(z, sheet, HIT, frame, 1, recoil);
+  return true;
+}
+
+function drawZombieFall(z, age) {
+  const {frames, duration, hold, fade} = FALL;
+  const sheet = IMG[FALL_ATLASES[z.spr].replace('.png', '')];
+  if (!hasAtlas(sheet, FALL)) return false;
+  if (age >= duration + hold + fade) return true;
+  const frame = Math.min(frames - 1, Math.floor(age / duration * frames));
+  drawZombieMotion(z, sheet, FALL, frame, 1 - clamp((age - duration - hold) / fade, 0, 1));
+  return true;
 }
 
 /* ---- 尸墙（45 只五层纵深：跨步A→并腿→跨步B→并腿 四帧真实走路循环） ----
@@ -733,17 +1581,32 @@ function drawRunner(){
    步态由每只丧尸自己的 z.dist（走过的路程）驱动：每帧持续 stride/2 的地面距离——
    跨步帧两脚叉开 ≈ stride 宽，走半个 stride 换并腿、再换另一只脚在前的跨步，
    每步实际前进一个 stride（≈两脚叉开宽度），踩到哪算哪、脚不滑地。
-   挠人：只有正在挠人的那只播攻击 4 帧循环（抬手蓄力→伸臂→前扑抓击→收势） */
+   跑动攻击使用独立的短步幅循环，贴到玩家时才切入原有四帧近身抓击。 */
 function drawHorde(){
   const S0 = ZSPR[0];
   if (!S0.frames || !S0.frames[0] || !S0.dark.length) return;
   for (const z of HORDE) {
+    const fallAge = z.downAt === null ? 0 : T - z.downAt;
+    if (z.downAt === null) {
+      if (drawZombieHit(z, T - z.hitAt)) continue;
+    } else {
+      if (fallAge < HIT.beforeFall && drawZombieHit(z, fallAge)) continue;
+      if (drawZombieFall(z, Math.max(0, fallAge - HIT.beforeFall))) continue;
+    }
+    const down = clamp(fallAge / 0.68, 0, 1);
+    if (z.hp === 0 && down >= 1) continue;
     const sp = ZSPR[z.spr];
-    const dh = 198 * z.s;
+    let dh = 198 * z.s;
     let fi, dip = 0, lean = 0, lunge = 0;
-    if (z.attacking && G.state === 'chase') {
-      /* 挥手四帧循环（补帧后连贯）：接近途中就边挥边逼近，贴脸停步正好挠中 */
-      const ai = (Math.floor(z.atkT / z.atkDur + z.atkStyle * 2) % 4 + 4) % 4;
+    const chasing = G.state === 'chase' && z.hp > 0;
+    const runningAttack = chasing && z.attacking && z.strikeT === null && sp.frames.length > ATTACK_RUN.firstFrame;
+    if (runningAttack) {
+      const phase = attackRunStep(z) % ATTACK_RUN.frames;
+      fi = ATTACK_RUN.firstFrame + phase;
+      lunge = [0, 0, 8, 20, 5, 0][phase] * z.s;
+    } else if (chasing && z.strikeT !== null) {
+      const sequence = ATTACK_SEQUENCES[z.attackPattern];
+      const ai = sequence[Math.floor(z.strikeT / z.atkDur) % sequence.length];
       fi = 4 + ai;                                            // 4=抬手 5=伸臂 6=前扑抓击 7=收势
       lunge = [0, 6, 13, 6][ai] * z.s;                        // 前扑抓击帧扑得最远
       lean = [-3.0, 1.5, 4.5, 2.0][ai] * Math.PI / 180;       // 抬手后仰蓄力→抓击前倾
@@ -754,17 +1617,30 @@ function drawHorde(){
       dip = (fi & 1) ? 4.5 * z.s : 0;                         // 并腿屈膝→重心略降
       lean = (fi & 1) ? 0 : 2.0 * Math.PI / 180;              // 跨步时前倾
     }
+    const recoil = clamp(1 - (T - z.hitAt) / 0.14, 0, 1);
+    lunge -= recoil * 6 * z.s;
+    lean -= recoil * 0.075;
     const img = z.row.dark >= 0 ? sp.dark[z.row.dark][fi] : sp.frames[fi];
-    const dw = img.width / img.height * dh;
-    const dx = z.zx - camX - dw + lunge, dy = z.row.y - dh + dip + z.jy;
+    let dw = img.width / img.height * dh;
+    let dx = z.zx - camX - dw + lunge, dy = zombieFeetY(z) - dh + dip;
+    let shadowX = dx + dw * 0.52, shadowWidth = dw * (dip > 0 ? 0.34 : 0.42);
+    if (runningAttack) {
+      const scale = dh / ATTACK_RUN.height;
+      dh = dw = ATTACK_RUN.cell * scale;
+      dx = z.zx - camX - ATTACK_RUN.front * scale + lunge;
+      dy = zombieFeetY(z) - ATTACK_RUN.ground * scale;
+      shadowX = z.zx - camX - 63 * z.s;
+      shadowWidth = 33 * z.s;
+    }
     /* 阴影：并腿/屈膝时收窄 */
     ctx.fillStyle = 'rgba(40,25,30,0.15)';
     ctx.beginPath();
-    ctx.ellipse(dx + dw * 0.52, z.row.y + z.jy, dw * (dip > 0 ? 0.34 : 0.42), 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(shadowX, zombieFeetY(z), shadowWidth, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
+    if (z.hp === 0) ctx.globalAlpha = 1 - down;
     ctx.translate(dx + dw / 2, dy + dh);
-    ctx.rotate(lean);
+    ctx.rotate(lean - down * Math.PI * 0.53);
     ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
@@ -781,6 +1657,7 @@ function rr(x, y, w, h, r){
   ctx.closePath();
 }
 function drawSignBuoy(ex){
+  ctx.save();
   /* 救生圈：挂在上横栏 */
   const bx = ex - 560;
   ctx.strokeStyle = 'rgba(60,40,35,0.9)'; ctx.lineWidth = 2;
@@ -810,14 +1687,14 @@ function drawSignBuoy(ex){
   ctx.font = '800 12px Arial, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('NO DIVING', sx, 321.5);
-  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
 }
 
 /* ---- HUD：血条 / 受击闪红 / 提示 / 结算 ---- */
 function drawHUD(){
   /* 血条 */
   if (G.state === 'chase') {
-    const bw = 220, bx = VIEWW - bw - 26, by = 18, bh = 18;
+    const bw = Math.min(220, VIEWW * 0.62), bx = VIEWW - bw - 26, by = 18, bh = 18;
     ctx.fillStyle = 'rgba(45,30,35,0.55)';
     rr(bx - 4, by - 4, bw + 8, bh + 8, 7); ctx.fill();
     const frac = G.hp / G.hpMax;
@@ -827,6 +1704,7 @@ function drawHUD(){
     ctx.font = '700 12px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('HP ' + G.hp + ' / ' + G.hpMax, bx + bw / 2, by + 13);
+    if (gun.owned) drawAmmo(bx, by + bh + 11, bw);
   }
   /* 受击闪红 */
   if (G.flash > 0) {
@@ -834,12 +1712,17 @@ function drawHUD(){
     ctx.fillRect(-40, -40, VIEWW + 80, IMG_H + 80);
   }
   /* 开局提示 */
-  if (G.state === 'chase' && T < 5.2) {
+  if (G.state === 'chase' && !gun.owned && T < 5.2) {
     const a = T < 4.2 ? 0.92 : Math.max(0, 0.92 * (5.2 - T) / 1);
     ctx.fillStyle = 'rgba(255,240,225,' + a.toFixed(3) + ')';
     ctx.font = '800 24px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('丧尸追上来了！快向右跑 →', VIEWW / 2, 118 + Math.sin(T * 3) * 3);
+  } else if (G.state === 'chase' && gun.owned && T - gun.pickedAt < 2.45) {
+    ctx.fillStyle = '#fff0d8';
+    ctx.font = '800 19px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('拾到步枪 · 鼠标瞄准，左键开火', VIEWW / 2, 116);
   }
   /* 结算 */
   if (G.state !== 'chase') {
@@ -862,13 +1745,44 @@ function drawHUD(){
       ctx.font = '600 18px Arial, sans-serif';
       ctx.fillText('血量耗尽 · HP 0', VIEWW / 2, IMG_H / 2 + 6);
     }
+    if (gun.owned) {
+      ctx.fillStyle = 'rgba(255,240,225,0.85)';
+      ctx.font = '600 15px "PingFang SC", sans-serif';
+      ctx.fillText('击倒 ' + gun.kills + ' · 剩余子弹 ' + (gun.rounds + gun.spare * RIFLE.magazineSize), VIEWW / 2, IMG_H / 2 + 33);
+    }
     ctx.fillStyle = 'rgba(255,240,225,' + blink.toFixed(3) + ')';
     ctx.font = '600 16px Arial, sans-serif';
-    ctx.fillText('按任意键重新开始', VIEWW / 2, IMG_H / 2 + 52);
+    const restartY = IMG_H / 2 + (gun.owned ? 64 : 52);
+    ctx.fillText('按任意键重新开始', VIEWW / 2, restartY);
   }
 }
 
-function tryRestart(){ if (G.state !== 'chase') location.reload(); }
+function drawAmmo(x, y, width) {
+  ctx.fillStyle = 'rgba(45,30,35,0.76)';
+  rr(x - 4, y, width + 8, 53, 7); ctx.fill();
+  ctx.drawImage(IMG['gun/magazine'], x + 9, y + 7, 16, 33);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffecc9';
+  ctx.font = '800 18px Arial, sans-serif';
+  ctx.fillText(gun.rounds + ' / ' + RIFLE.magazineSize, x + 36, y + 21);
+  ctx.fillStyle = 'rgba(255,232,197,0.83)';
+  ctx.font = '650 11px "PingFang SC", sans-serif';
+  if (gun.reload > 0) {
+    ctx.fillText('换弹中', x + 37, y + 40);
+    const fill = 1 - gun.reload / RIFLE.reloadTime;
+    const track = Math.max(12, width - 110);
+    ctx.fillStyle = 'rgba(255,238,209,0.19)';
+    ctx.fillRect(x + 90, y + 36, track, 3);
+    ctx.fillStyle = '#ebc682';
+    ctx.fillRect(x + 90, y + 36, track * fill, 3);
+  } else if (gun.rounds === 0) {
+    ctx.fillText('弹药耗尽 · 继续向右撤', x + 37, y + 40);
+  } else {
+    ctx.fillText('备用弹匣 ' + gun.spare + ' · 击倒 ' + gun.kills, x + 37, y + 40);
+  }
+}
+
+function tryRestart(event){ if (G.state !== 'chase' && !event.repeat) location.reload(); }
 addEventListener('keydown', tryRestart);
 addEventListener('pointerdown', tryRestart);
 
