@@ -36,7 +36,7 @@ const harbor=(()=>{
         cap=z.zx-(k===0?34:Math.max(39,z.row.gap*.69));
       }
       if(front.zx<edge-2||queue.length<2||lane.count>=lane.limit)continue;
-      
+
       const contact=front.zx-queue[1].zx<=37;
       if(!contact)continue;
       lane.pressure+=dt;
@@ -61,12 +61,20 @@ const harbor=(()=>{
         }
       }else{
         const u=elapsed-b.impact,p=b.phase;
-        const target=72+b.slot*86+34*Math.sin(.67*u+p)+13*Math.sin(1.82*u+p);
+        // 海流在港口坐标中计算。先滑开，再受相邻漂浮身体的排斥。
+        const rank=cast.filter(other=>other.impact && other.x<b.x).length;
+        const target=84+rank*103+42*Math.sin(.57*elapsed)+22*Math.sin(.91*u+p);
+        for(const other of cast){
+          if(other===b||!other.impact||u<.4||elapsed-other.impact<.4)continue;
+          const gap=b.x-other.x;
+          const spacing=88+22*Math.abs(Math.sin(b.angle)-Math.sin(other.angle));
+          if(Math.abs(gap)<spacing)b.vx+=Math.sign(gap)*(spacing-Math.abs(gap))*dt*8
+        }
         const level=16+6*Math.sin(2.65*u+p)+3*Math.sin(5*u+p);
         b.vx+=(2.8*(target-b.x)-3*b.vx)*dt;
         b.vy+=(56*(level-b.y)-8*b.vy)*dt;
         b.x+=b.vx*dt;b.y+=b.vy*dt;
-        const tilt=(b.slot%2?-.68:.83)+.23*Math.sin(2.8*u+p);
+        const tilt=.49+.25*Math.sin(.86*u+p)+.14*Math.sin(2.8*u+p);
         b.angle+=(tilt-b.angle)*dt*3.8
       }
     }
@@ -75,8 +83,10 @@ const harbor=(()=>{
     for(const b of cast){
       const {z,x,y,angle,phase}=b;
       if(x+160<0)continue;
-      const u=elapsed-b.impact,cycle=(u*(1.25+z.phase*.6)+phase)%1;
-      const fi=b.impact?[4,4,5,6,7,7][Math.floor(cycle*6)]:4;
+      const u=elapsed-b.impact;
+      // Short, uneven bursts of slapping, with a recovery pause.
+      const cycle=(u*(.94+z.phase*.44)+phase+.073*Math.sin(3*u+phase))%1;
+      const fi=b.impact?[4,4,5,6,7,7,7,6,5,4][Math.floor(cycle*10)]:4;
       const im=ZSPR[z.spr].frames[fi],h=198*z.s,w=im.width/im.height*h;
       function body(){
         c.save();c.translate(x,y);c.rotate(angle);
@@ -88,8 +98,8 @@ const harbor=(()=>{
       c.globalAlpha=.71;c.translate(2*Math.sin(elapsed*7+phase),0);body();c.restore();
       if(!b.impact)continue;
       const splash=u<.68;
-      const f=splash?u/.68:Math.max(0,(cycle-.44)/.56);
-      const a=splash?b.hitX:x+46*Math.cos(angle);
+      const f=splash?u/.68:Math.max(0,(cycle-.32)/.68);
+      const a=splash?b.hitX:x+z.s*(49*Math.cos(angle)+25*Math.sin(angle));
       c.save();c.lineWidth=2;
       c.strokeStyle='#ffdabaaa';c.beginPath();c.ellipse(x,1,43+8*Math.sin(u*6),4,0,0,Math.PI*2);c.stroke();
       if(f>0){
@@ -110,10 +120,10 @@ const harbor=(()=>{
 // 海港水下区域 · canvas units are 70 px per metre
 const ocean=(()=>{
  const {sin,cos,hypot,atan2,PI}=Math, keys=new Set();
- let effort=0, x,y,vx,vy,side,angle,t,beat,air,gear,finish,drag,cam,top,wear;
+ let facing=1,effort=0, x,y,vx,vy,side,angle,t,beat,air,gear,finish,drag,cam,top,wear;
  const floor=x=>495+Math.min(1140,Math.max(0,(x-920)*.52))+21*sin(x*.009)+9*sin(x*.024);
  function reset(landing=false){
-   x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;side=1;angle=0;effort=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
+   x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;side=facing=1;angle=0;effort=0;breath.length=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
  }
  addEventListener('keydown',e=>{
    keys.add(e.code);
@@ -158,10 +168,11 @@ const ocean=(()=>{
    line(ink,4,17,-17,24,-17,34,-6,37,5)
  }
  // In local space the coat hangs down, exactly as in the pier atlas.
- function diver(){
+ const breath=[];
+ function diver(dt){
    const swim=clamp((t-.25)/.75,0,1), kick=sin(beat);
    const drive=.26+.74*effort;
-   const tilt=swim*(.32+effort*1.25+angle*.77*effort+.055*sin(beat*.5)*drive);
+   const tilt=swim*(.32+effort*Math.abs(facing)*(1.25+angle*.77)+.055*sin(beat*.5)*drive);
    const brown='#52392e';
    function limb(w,color,...pts){
      line(brown,w+4,...pts);line(color,w,...pts)
@@ -222,10 +233,21 @@ const ocean=(()=>{
      }
      arm(1)
    });
-   for(let i=0;i<(t<1.1?40:11);i++){
-     const u=(t*.68+i*.141)%1;
-     const bx=x+side*(46*sin(tilt)+17)-vx*u*.42+sin(i*33+u*6)*12,by=y-40*cos(tilt)-u*121;
-     if(by>0){oval(bx,by,2+i%4,2+i%4,'#cef7fd47');oval(bx-1,by-1,1,1,white)}
+   // Store exhalations in world space so old bubbles do not turn with the head.
+   const mouth=tilt*.43;
+   if(t<.65 || (gear && (t-wear)%2.15<.64)){
+     const rate=t<.65?58:17;
+     for(let i=Math.floor((t-dt)*rate);i<Math.floor(t*rate);i++){
+       breath.push({x:x+side*(50*sin(tilt)+16*cos(mouth)-17*sin(mouth)),
+         y:y-50*cos(tilt)+16*sin(mouth)+17*cos(mouth),
+         age:0,r:1.7+1.4*(1+sin(i*23)),dx:sin(i*17)*31})
+     }
+   }
+   for(let i=breath.length-1;i>=0;i--){
+     const q=breath[i];q.age+=dt;q.y-=dt*(78+13*q.r);q.x+=dt*(q.dx+14*cos(6*q.age));
+     if(q.age>1.35||q.y<0){breath.splice(i,1);continue}
+     c.save();c.globalAlpha=Math.min(1,(1.35-q.age)*3);
+     oval(q.x,q.y,q.r,q.r,'#cef7fd47');oval(q.x-1,q.y-1,1,1,white);c.restore()
    }
  }
  function water(){
@@ -401,19 +423,22 @@ const ocean=(()=>{
      }
      x=clamp(x+vx*dt,72,gear?3710:837);
      y=clamp(y+vy*dt,t<.34?-85:90,floor(x)-85);
-     if(Math.abs(vx)>12)side=Math.sign(vx);
+     // Tuck before reversing instead of flipping the extended body in one frame.
+     const targetSide=Math.abs(ax)>.01?Math.sign(ax):side;
+     facing+=clamp(targetSide-facing,-dt*6.8,dt*6.8);
+     if(facing*side<0)side=-side;
      angle+=((t<.76?0:atan2(vy,Math.abs(vx)+22))-angle)*dt*6;
      beat+=dt*(2.5+effort*4.3+Math.min(345,hypot(vx,vy))*.015);
      if(!gear&&hypot(x-676,y-262)<79){gear=true;wear=t}
      if(!finish&&gear&&x>3500&&y>1170)finish=t;
    }
    const follow=clamp(t*2,0,1);
-   const watch=clamp((5.4-t)/1.6,0,1);
+   const watch=clamp((5.4-t)/1.6,0,1)*clamp((540-y)/160,0,1);
    const aimX=x-VIEWW*(finish && x>3300 ? .21 : .36);
    cam+=(aimX-Math.min(VIEWW*.43,Math.max(0,aimX+295))*watch-cam)*dt*3.5*follow;
    cam=Math.max(cam,x-VIEWW+108);
-   const viewY=clamp(y-270,-175,1130);
-   top+=(viewY+(Math.max(y-528,-332+100*clamp((t-1.95)/1.24,0,1))-viewY)*watch-top)*dt*5*follow;
+   const viewY=clamp(y-314,-175,1130);
+   top+=(viewY+(Math.max(y-516,-332+100*clamp((t-1.95)/1.24,0,1))-viewY)*watch-top)*dt*5*follow;
    camX=CFG.deckEnd+cam;
    if(top<0){
      c.save();c.translate(0,-493-top);draw(true);c.restore()
@@ -422,7 +447,7 @@ const ocean=(()=>{
    c.translate(-cam,-top);
    c.save();c.beginPath();c.rect(cam,0,VIEWW,2000);c.clip();
    water();reef();landmark();creatures(dt);
-   c.restore();if(top<180&&cam<900)harbor.render(c);diver();
+   c.restore();if(top<180&&cam<900)harbor.render(c);diver(dt);
    if(t<.85){
      const u=t/.85;
      c.globalAlpha=1-u;
