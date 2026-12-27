@@ -22,7 +22,7 @@
   <h1>落日海港</h1>
   <p><kbd>A</kbd>/<kbd>D</kbd> 移动 · <kbd>W</kbd>/<kbd>↑</kbd> 跳跃 · 鼠标瞄准 · <kbd>左键</kbd> 开火</p>
 </div>
-<script src="ocean.js?v=1.22"></script>
+<script src="ocean.js?v=1.23"></script>
 <script>
 'use strict';
 /* ==================================================================
@@ -600,7 +600,7 @@ function tick(now){
   const dt = Math.min(0.05, (now - tPrev) / 1000);
   tPrev = now; T += dt;
 
-  if (G.state === 'sea' || (location.hash === '#sea' && !ocean.started)) {
+  if (G.state === 'sea' || (['#sea','#lab'].includes(location.hash) && !ocean.started)) {
     G.state='sea';
     ocean(dt);
     requestAnimationFrame(tick);
