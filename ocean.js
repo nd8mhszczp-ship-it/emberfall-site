@@ -22,12 +22,28 @@ function drawSlackZombie(ctx, zombie, reach, floating) {
     limb([[side*7,20],[side*11+4,54],[foot,94],[foot+8,96]], '#514238', 5);
   }
   const w = atlas.width, h = atlas.height;
-  ctx.rotate(.055*sway);
-  const rearSlap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1+1.65)),3) : 0;
-  limb([[-8,-36],[-19+rearSlap*24,-3-rearSlap*13],[-15+rearSlap*48+reach*57,21-rearSlap*37-reach*36]], '#465d53', 11);
-  ctx.drawImage(atlas,w*.21,0,w*.57,h*.60,-24,-95,48,119);
-  const slap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1)),3) : 0;
-  limb([[7,-37],[12+slap*18,-4-reach*14],[11+slap*36+reach*37,20-slap*35-reach*42]], '#55776a', 12);
+  const scale = 198 / h;
+  const slap = offset => floating ? Math.sin(tick*2.1+offset) : -1;
+  function arm(side, offset) {
+    const stroke=slap(offset);
+    const elbowX=side*(floating?33:13), elbowY=floating?-22:-3;
+    const handX=elbowX+side*(floating?14:3)+reach*26;
+    const handY=elbowY+(floating?-16-18*stroke:25)+reach*30;
+    limb([[side*10,-35],[elbowX,elbowY],[handX,handY]], '#55776a', 9);
+  }
+  ctx.rotate(.035*sway);
+  arm(-1,1.65);
+  ctx.fillStyle='#405d55';
+  ctx.strokeStyle='#2c2927';
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.roundRect(-16,-40,32,69,7);
+  ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#789286';
+  ctx.strokeRect(-10,7,9,12);
+  arm(1,0);
+  // Keep the full source width and identical X/Y scale, including hair.
+  ctx.drawImage(atlas,0,0,w,h*.285,-w*scale*.48,-99,w*scale,h*.285*scale);
   ctx.restore();
 }
 
@@ -103,11 +119,11 @@ const harbor=(()=>{
           const spacing=88+22*Math.abs(Math.sin(b.angle)-Math.sin(other.angle));
           if(Math.abs(gap)<spacing)b.vx+=Math.sign(gap)*(spacing-Math.abs(gap))*dt*8
         }
-        const level=23+6*Math.sin(2.65*u+p)+3*Math.sin(5*u+p);
+        const level=44+6*Math.sin(2.65*u+p)+3*Math.sin(5*u+p);
         b.vx+=(2.8*(target-b.x)-3*b.vx)*dt;
         b.vy+=(56*(level-b.y)-8*b.vy)*dt;
         b.x+=b.vx*dt;b.y+=b.vy*dt;
-        const tilt=.49+.25*Math.sin(.86*u+p)+.14*Math.sin(2.8*u+p);
+        const tilt=.12+.14*Math.sin(.86*u+p)+.07*Math.sin(2.8*u+p);
         b.angle+=(tilt-b.angle)*dt*3.8
       }
     }
@@ -132,7 +148,7 @@ const harbor=(()=>{
       if(!b.impact&&y<-115){body();continue}
       c.save();c.beginPath();c.rect(-300,-500,1500,500);c.clip();body();c.restore();
       c.save();c.beginPath();c.rect(-300,0,1500,400);c.clip();
-      c.globalAlpha=.71;c.translate(2*Math.sin(elapsed*7+phase),0);body();c.restore();
+      c.globalAlpha=.55;c.translate(2*Math.sin(elapsed*7+phase),0);body();c.restore();
       if(!b.impact)continue;
       const splash=u<.68;
       const f=splash?u/.68:Math.max(0,(cycle-.32)/.68);
@@ -165,7 +181,7 @@ const ocean=(()=>{
  const {sin,cos,hypot,atan2,PI}=Math, keys=new Set();
  let repair=0, repairAt=0, action=false, grabbed=null, grabAt=0, nextGrab=0;
  let facing=1,effort=0, x,y,vx,vy,side,angle,t,beat,air,gear,finish,drag,cam,top,wear;
- const floor=x=>495+Math.min(1140,Math.max(0,(x-920)*.52))+21*sin(x*.009)+9*sin(x*.024);
+ const floor=x=>495+Math.min(1350,Math.max(0,(x-920)*.54))+21*sin(x*.009)+9*sin(x*.024);
  let entryHP;
  function reset(landing=false){
    x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;repair=repairAt=grabAt=nextGrab=0;action=false;grabbed=null;G.hp=entryHP;side=facing=1;angle=0;effort=0;breath.length=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
@@ -302,7 +318,7 @@ const ocean=(()=>{
  }
  function water(){
    let g=c.createLinearGradient(0,-40,0,1760);
-   ['#514047','#41464d','#303c42','#212b31','#101619'].forEach((v,i)=>g.addColorStop([0,.19,.44,.72,1][i],v));
+   ['#686477','#496a7d','#30576d','#233d56','#15283d'].forEach((v,i)=>g.addColorStop([0,.19,.44,.72,1][i],v));
    box(cam,top,VIEWW,621,g);
    for(let i=-3;i<20;i++){
      let a=i*256+cam*.22+32*sin(t*.32+i);
@@ -439,25 +455,61 @@ const ocean=(()=>{
        box(-10,-7,20,13,'#ccb483');box(-7,-4,14,3,ink)
      })
    }
-   if(cam+VIEWW<3550)return;
-   // A silhouette and a row of lights mark the discovery boundary.
-   line('#11293a',5,4020,0,4020,1400);
-   for(let a of [3830,4010,4190]){
-     line(ink,12,a,1480,a,1670);line(ink,7,a,1530,a+155,1640,a+155,1530,a,1640)
+   if(cam+VIEWW<3550||cam>4800)return;
+   drawLaboratory();
+
+ }
+ // Modules share the same solid envelope. Piles and braces sit in the background.
+ const lab={left:3750,right:4550,roof:1330,keel:1545};
+ function drawLaboratory(){
+   const {left,right,roof,keel}=lab;
+   line('#233441',5,4148,0,4148,roof+12);
+   for(let a of [3810,4020,4250,4470]){
+     line('#202e39',18,a,keel,a+12,floor(a));
+     line('#697573',5,a+2,keel,a+13,floor(a)-12);
+     box(a-15,floor(a)-19,58,23,'#455156',4);
    }
-   box(3750,1360,590,178,'#071c2e',75);
-   box(3758,1368,574,145,'#294253',66);
-   box(3761,1460,565,10,'#68543d');
-   for(let i=0;i<65;i++){
-     const a=3790+(i*139)%510,b=1388+(i*31)%104;
-     line(i%3?'#563b35':'#ae77554d',1+i%4,a,b,a+5,b+2+i%8);
+   for(let a of [3820,4030,4260]){
+     line('#364955',8,a,keel+12,a+185,keel+174,a+185,keel+12,a,keel+174);
    }
-   line('#151d23',4,3800,1376,3827,1387,3813,1408,3837,1420);
+   const hull=c.createLinearGradient(0,roof,0,keel);
+   hull.addColorStop(0,'#b9c3bd');hull.addColorStop(.38,'#889c9f');
+   hull.addColorStop(.8,'#586c76');hull.addColorStop(1,'#303e4d');
+   box(left,roof,right-left,keel-roof,'#172a39',65);
+   box(left+5,roof+5,right-left-10,keel-roof-10,hull,60);
+   c.save();c.beginPath();c.roundRect(left+5,roof+5,right-left-10,keel-roof-10,60);c.clip();
+   box(left,1450,right-left,22,'#9d7e46');
+   for(let a of [3905,4059,4250,4420]){
+     box(a,roof,8,keel-roof,'#334750');
+     box(a+8,roof+7,3,keel-roof-14,'#b7c4b6');
+     for(let b=1357;b<1533;b+=24)oval(a+4,b,2,2,'#c0afa0');
+   }
+   for(let i=0;i<130;i++){
+     let a=left+12+(i*97)%773,b=roof+11+(i*53)%193;
+     line(i%3?'#6d463a7d':'#c3be9f75',1+i%3,a,b,a+4+i%12,b+2);
+   }
+   c.restore();
+   box(3787,1371,105,130,'#354a53',10);
+   box(3794,1378,91,116,'#677b80',7);
+   box(3810,1393,57,34,'#243b44',6);
+   box(3815,1398,47,24,'#ac9862',4);
+   label('07',3838,1417,16,'#322c28','center');
+   oval(3869,1462,6,6,'#c5a16a');
    for(let i=0;i<5;i++){
-     let a=3840+i*99;
-     oval(a,1430,26,26,ink);oval(a,1430,19,19,gold);
-     glow(a,1430,150,'#ffcb6466');oval(a,1430,15,15,'#fff2bb')
+     const a=3980+i*113;
+     oval(a,1421,33,33,'#33434a');oval(a,1421,28,28,'#887042');
+     oval(a,1421,22,22,i===3?'#323e42':'#eec77b');
+     if(i!==3)glow(a,1421,102,'#ffd48768');
+     for(let j=0;j<8;j++)oval(a+26*cos(j*PI/4),1421+26*sin(j*PI/4),1.8,1.8,'#e0c18a');
    }
+   line('#263845',12,3880,roof+2,3880,roof-23,4395,roof-23,4395,roof+2);
+   for(let a=3940;a<4395;a+=91)line('#5d7478',5,a,roof-23,a,roof);
+   box(4136,roof-43,23,41,'#425762',4);
+   glow(4148,roof-39,35,'#d1764a80');
+ }
+ function labCollision(px,py,nx,ny){
+   const inside=(a,b)=>a>lab.left-43&&a<lab.right+43&&b>lab.roof-43&&b<lab.keel+43;
+   return {x:inside(nx,py)?px:nx,y:inside(inside(nx,py)?px:nx,ny)?py:ny};
  }
  function repairPanel(mid){
    box(0,0,VIEWW,621,'#100d12d9');
@@ -499,8 +551,9 @@ const ocean=(()=>{
        vx+=(ax/len*surge-vx)*dt*dragRate;
        vy+=(ay/len*surge+sin(t*2)*7-vy)*dt*dragRate
      }
-     x=clamp(x+vx*dt,72,gear?3710:837);
-     y=clamp(y+vy*dt,t<.34?-85:90,floor(x)-85);
+     const nextX=Math.max(72,gear?x+vx*dt:Math.min(837,x+vx*dt));
+     const nextY=clamp(y+vy*dt,t<.34?-85:90,floor(nextX)-85);
+     ({x,y}=labCollision(x,y,nextX,nextY));
      // Tuck before reversing instead of flipping the extended body in one frame.
      const targetSide=Math.abs(ax)>.01?Math.sign(ax):side;
      facing+=clamp(targetSide-facing,-dt*6.8,dt*6.8);
@@ -537,7 +590,7 @@ const ocean=(()=>{
    const aimX=x-VIEWW*(finish && x>3300 ? .21 : .36);
    cam+=(aimX-Math.min(VIEWW*.43,Math.max(0,aimX+295))*watch-cam)*dt*3.5*follow;
    cam=Math.max(cam,x-VIEWW+108);
-   const viewY=clamp(y-314,-175,1130);
+   const viewY=clamp(y-314,-175,1460);
    top+=(viewY+(Math.max(y-516,-332+100*clamp((t-1.95)/1.24,0,1))-viewY)*watch-top)*dt*5*follow;
    camX=CFG.deckEnd+cam;
    if(top<0){
@@ -545,7 +598,7 @@ const ocean=(()=>{
    }
    c.save();c.lineCap=c.lineJoin='round';
    c.translate(-cam,-top);
-   c.save();c.beginPath();c.rect(cam,0,VIEWW,2000);c.clip();
+   c.save();c.beginPath();c.rect(cam,0,VIEWW,2100);c.clip();
    water();reef();landmark();creatures(dt);
    c.restore();if(top<180&&cam<900)harbor.render(c);diver(dt);
    if(t<.85){
