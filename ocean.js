@@ -1,3 +1,36 @@
+// Reuse the original head and coat, with independently animated joints.
+function drawSlackZombie(ctx, zombie, reach, floating) {
+  const atlas = ZSPR[zombie.spr].frames[7];
+  const tick = T * 2.4 + zombie.phase * 7;
+  const sway = Math.sin(tick);
+  ctx.save();
+  ctx.translate(0, -99);
+  function limb(points, color, width) {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const joint of points.slice(1)) ctx.lineTo(...joint);
+    ctx.strokeStyle = '#302525';
+    ctx.lineWidth = width + 3;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  for (const side of [-1, 1]) {
+    const foot = side * 14 + (floating ? sway * side * 9 : 0);
+    limb([[side*7,20],[side*11+4,54],[foot,94],[foot+8,96]], '#514238', 5);
+  }
+  const w = atlas.width, h = atlas.height;
+  ctx.rotate(.055*sway);
+  limb([[-8,-36],[-19+rearSlap*24,-3-rearSlap*13],[-15+rearSlap*48+reach*57,21-rearSlap*37-reach*36]], '#465d53', 11);
+  ctx.drawImage(atlas,w*.21,0,w*.57,h*.60,-24,-95,48,119);
+  const rearSlap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1+1.65)),3) : 0;
+  const slap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1)),3) : 0;
+  limb([[7,-37],[12+slap*18,-4-reach*14],[11+slap*36+reach*37,20-slap*35-reach*42]], '#55776a', 12);
+  ctx.restore();
+}
+
 // 港口坐标以码头尽头、水面交点为原点。落水后只受浮力和港内水流影响。
 const harbor=(()=>{
   let lanes=[], cast=[], elapsed=0;
@@ -70,7 +103,7 @@ const harbor=(()=>{
           const spacing=88+22*Math.abs(Math.sin(b.angle)-Math.sin(other.angle));
           if(Math.abs(gap)<spacing)b.vx+=Math.sign(gap)*(spacing-Math.abs(gap))*dt*8
         }
-        const level=16+6*Math.sin(2.65*u+p)+3*Math.sin(5*u+p);
+        const level=23+6*Math.sin(2.65*u+p)+3*Math.sin(5*u+p);
         b.vx+=(2.8*(target-b.x)-3*b.vx)*dt;
         b.vy+=(56*(level-b.y)-8*b.vy)*dt;
         b.x+=b.vx*dt;b.y+=b.vy*dt;
@@ -86,11 +119,15 @@ const harbor=(()=>{
       const u=elapsed-b.impact;
       // Short, uneven bursts of slapping, with a recovery pause.
       const cycle=(u*(.94+z.phase*.44)+phase+.073*Math.sin(3*u+phase))%1;
-      const fi=b.impact?[4,4,5,6,7,7,7,6,5,4][Math.floor(cycle*10)]:4;
+      const fi=4;
       const im=ZSPR[z.spr].frames[fi],h=198*z.s,w=im.width/im.height*h;
       function body(){
         c.save();c.translate(x,y);c.rotate(angle);
-        c.drawImage(im,-w*.5,-h*.5,w,h);c.restore()
+        if (b.impact) {
+          c.scale(z.s,z.s);c.translate(0,99);
+          drawSlackZombie(c,z,b.grabSince ? Math.sin(Math.min(1,(elapsed-b.grabSince)/.62)*Math.PI*.78) : 0,true);
+        } else c.drawImage(im,-w*.5,-h*.5,w,h);
+        c.restore()
       }
       if(!b.impact&&y<-115){body();continue}
       c.save();c.beginPath();c.rect(-300,-500,1500,500);c.clip();body();c.restore();
@@ -115,24 +152,37 @@ const harbor=(()=>{
       c.restore()
     }
   }
-  return {start,restart,advance,render, get crowd(){return cast}}
+  function grab(x,y){
+    const target=cast.find(b=>b.impact && elapsed-b.impact>.65 &&
+      Math.hypot(b.x-x,b.y+66-y)<70);
+    if(target) target.grabSince=elapsed;
+    return target
+  }
+  return {start,restart,advance,render,grab, get crowd(){return cast}}
 })();
 // 海港水下区域 · canvas units are 70 px per metre
 const ocean=(()=>{
  const {sin,cos,hypot,atan2,PI}=Math, keys=new Set();
+ let repair=0, repairAt=0, action=false, grabbed=null, grabAt=0, nextGrab=0;
  let facing=1,effort=0, x,y,vx,vy,side,angle,t,beat,air,gear,finish,drag,cam,top,wear;
  const floor=x=>495+Math.min(1140,Math.max(0,(x-920)*.52))+21*sin(x*.009)+9*sin(x*.024);
+ let entryHP;
  function reset(landing=false){
-   x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;side=facing=1;angle=0;effort=0;breath.length=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
+   x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;repair=repairAt=grabAt=nextGrab=0;action=false;grabbed=null;G.hp=entryHP;side=facing=1;angle=0;effort=0;breath.length=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
  }
  addEventListener('keydown',e=>{
    keys.add(e.code);
+   if(e.code==="KeyE"&&!e.repeat)action=true;
    if(G.state==='sea' && e.code==='KeyR'&&!e.repeat){harbor.restart();reset()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
  addEventListener('blur',()=>{keys.clear();drag=null});
- function steer(e){if(G.state==='sea') drag=[e.clientX/SC,e.clientY/SC]}
- addEventListener('pointerdown',steer);
+ function steer(e){if(G.state==='sea'&&!repair) drag=[e.clientX/SC,e.clientY/SC]}
+ addEventListener('pointerdown',e=>{
+   if(G.state==='sea'&&repair){
+     if(Math.abs(e.clientX/SC-VIEWW/2)<130&&Math.abs(e.clientY/SC-477)<35) action=true;
+   }else steer(e)
+ });
  addEventListener('pointermove',e=>{if(drag)steer(e)});
  for(const name of ['pointerup','pointercancel'])addEventListener(name,()=>drag=null);
  let seed=168;
@@ -172,7 +222,7 @@ const ocean=(()=>{
  function diver(dt){
    const swim=clamp((t-.25)/.75,0,1), kick=sin(beat);
    const drive=.26+.74*effort;
-   const tilt=swim*(.32+effort*Math.abs(facing)*(1.25+angle*.77)+.055*sin(beat*.5)*drive);
+   const tilt=(grabbed ? .48*sin((t-grabAt)*23):0)+swim*(.32+effort*Math.abs(facing)*(1.25+angle*.77)+.055*sin(beat*.5)*drive);
    const brown='#52392e';
    function limb(w,color,...pts){
      line(brown,w+4,...pts);line(color,w,...pts)
@@ -252,7 +302,7 @@ const ocean=(()=>{
  }
  function water(){
    let g=c.createLinearGradient(0,-40,0,1760);
-   ['#594e69','#586184','#375578','#243a5c','#141e35'].forEach((v,i)=>g.addColorStop([0,.19,.44,.72,1][i],v));
+   ['#514047','#41464d','#303c42','#212b31','#101619'].forEach((v,i)=>g.addColorStop([0,.19,.44,.72,1][i],v));
    box(cam,top,VIEWW,621,g);
    for(let i=-3;i<20;i++){
      let a=i*256+cam*.22+32*sin(t*.32+i);
@@ -350,9 +400,13 @@ const ocean=(()=>{
    // Pier rescue station hangs from a mooring chain.
    line('#392c31',5,676,0,676,490);
    for(let j=0;j<40;j++)oval(676,j*12,3,5,'#a78361');
-   box(642,214,69,94,'#392c31',6);box(646,218,61,86,'#866448',4);
+   box(642,214,69,94,'#392c31',6);box(646,218,61,86,'#69493a',4);
    box(650,222,53,78,'#473b3a',3);
    for(let a of [647,706])for(let b of [220,302])oval(a,b,2,2,'#dbb881');
+   for(let i=0;i<22;i++){
+     const a=647+(i*37)%59,b=222+(i*19)%77;
+     line(i%2?'#a2674d':'#281f22',1+i%3,a,b,a+4+i%4,b+2);
+   }
    if(!gear){
      glow(676,262,110,'#ffd875a6');
 
@@ -393,16 +447,40 @@ const ocean=(()=>{
    }
    box(3750,1360,590,178,'#071c2e',75);
    box(3758,1368,574,145,'#294253',66);
-   box(3761,1460,565,10,'#967546');
+   box(3761,1460,565,10,'#68543d');
+   for(let i=0;i<65;i++){
+     const a=3790+(i*139)%510,b=1388+(i*31)%104;
+     line(i%3?'#563b35':'#ae77554d',1+i%4,a,b,a+5,b+2+i%8);
+   }
+   line('#151d23',4,3800,1376,3827,1387,3813,1408,3837,1420);
    for(let i=0;i<5;i++){
      let a=3840+i*99;
      oval(a,1430,26,26,ink);oval(a,1430,19,19,gold);
      glow(a,1430,150,'#ffcb6466');oval(a,1430,15,15,'#fff2bb')
    }
  }
+ function repairPanel(mid){
+   box(0,0,VIEWW,621,'#100d12d9');
+   box(mid-201,112,402,405,'#342b2b',12);
+   label('应急呼吸器故障',mid,152,24,white,'center');
+   label('剩余屏息 '+Math.ceil(air)+' 秒',mid,187,19,air<9?'#ff836e':gold,'center');
+   local(mid,292,3.7,-.14,bottle);
+   local(mid+54,245,2.4,repair===3?-.3:.48,()=>{
+     oval(0,0,11,11,'#49312a');
+     line('#b37a56',4,-14,0,14,0);line('#b37a56',4,0,-10,0,10)
+   });
+   const loose=repair===1?23:0;
+   line('#322423',13,mid-87-loose,325,mid-51,354,mid+24,352,mid+77,321);
+   line(repair>1?'#7e9581':'#a35743',6,mid-87-loose,325,mid-51,354,mid+24,352,mid+77,321);
+   for(let i=0;i<13;i++)line('#a46b49',2,mid-71+i*11,272+i%4*9,mid-65+i*11,270+i%4*9);
+   const steps=['接回脱落的软管','拧紧漏气的接头','打开供氧阀'];
+   label(repair+' / 3   '+steps[repair-1],mid,419,21,white,'center');
+   box(mid-130,447,260,60,'#704a35',7);
+   label('按 E 或点击修理',mid,483,19,white,'center');
+ }
  function frame(dt,landing=false){
    if(!frame.started){
-     frame.started=true;if(!landing)harbor.start(true);reset(landing);
+     frame.started=true;entryHP=G.hp;if(!landing)harbor.start(true);reset(landing);
      document.querySelector('#hud p').textContent='WASD / 拖动游泳 · 空格加速';
      cv.classList.remove('aiming')
    }
@@ -411,9 +489,9 @@ const ocean=(()=>{
    let ax=+key.r-key.l,ay=+(keys.has('KeyS')||keys.has('ArrowDown'))-(keys.has('KeyW')||keys.has('ArrowUp'));
    if(drag){ax=drag[0]+cam-x;ay=drag[1]+top-y;if(hypot(ax,ay)<18)ax=ay=0}
    let len=hypot(ax,ay)||1, speed=gear?(keys.has('Space')?345:222):158;
-   if(air>0){
+   if(air>0&&G.hp>0){
      if(!gear)air=Math.max(0,air-dt);
-     if(t>.34){
+     if(t>.34&&!repair&&!grabbed){
        const moving=!!(ax||ay);
        effort+=((moving?1:0)-effort)*dt*(moving?5.6:2.35);
        const surge=speed*(1-.17*cos(beat-.6));
@@ -429,9 +507,31 @@ const ocean=(()=>{
      if(facing*side<0)side=-side;
      angle+=((t<.76?0:atan2(vy,Math.abs(vx)+22))-angle)*dt*6;
      beat+=dt*(2.5+effort*4.3+Math.min(345,hypot(vx,vy))*.015);
-     if(!gear&&hypot(x-676,y-262)<79){gear=true;wear=t}
+     if(!gear&&!repair&&hypot(x-676,y-262)<79){
+       repair=1;repairAt=t;action=false;drag=null;vx=vy=0
+     }
+     if(repair&&action&&t-repairAt>.32&&air>0){
+       if(repair===3){repair=0;gear=true;wear=t}
+       else {repair++;repairAt=t}
+     }
+     if(!repair&&t>1.7&&!grabbed&&t>=nextGrab){
+       grabbed=harbor.grab(x,y);
+       if(grabbed){grabAt=t;vx=vy=0;effort=0}
+     }
+     if(grabbed){
+       if(Math.hypot(x-grabbed.x,y-grabbed.y-66)>125)grabbed=null;
+       else if(t-grabAt>.62){
+         G.hp=Math.max(0,G.hp-3500);G.flash=.55;nextGrab=t+1.35;
+         vx=x<grabbed.x?-175:175;vy=175;grabbed=null
+       }else{
+         x+=(grabbed.x+(x<grabbed.x?-36:36)-x)*dt*5;
+         y+=(grabbed.y+70-y)*dt*5;
+       }
+     }
      if(!finish&&gear&&x>3500&&y>1170)finish=t;
    }
+   action=false;
+   if(!air||!G.hp){effort=Math.max(0,effort-dt*2);angle+=(1.1-angle)*dt*2}
    const follow=clamp(t*2,0,1);
    const watch=clamp((5.4-t)/1.6,0,1)*clamp((540-y)/160,0,1);
    const aimX=x-VIEWW*(finish && x>3300 ? .21 : .36);
@@ -458,6 +558,10 @@ const ocean=(()=>{
      oval(91,1,142*u,6,'#fff1d6')
    }
    c.restore();
+   const shade=c.createRadialGradient(VIEWW*.5,310,110,VIEWW*.5,310,Math.hypot(VIEWW*.53,310));
+   shade.addColorStop(0,'transparent');
+   shade.addColorStop(1,(!gear&&air<9)||grabbed?'#54140ed9':'#100b10bd');
+   box(0,0,VIEWW,621,shade);
    drawHUD();
    const mid=VIEWW/2,bw=Math.min(220,VIEWW*.62),left=VIEWW-bw-26;
    if(t<.6)return;
@@ -466,15 +570,19 @@ const ocean=(()=>{
    label((y/70).toFixed(1)+' m',left+bw-8,68,14,'#ffecc9','right');
    box(left+8,76,(bw-16)*(gear?1:air/24),5,gear?'#96c8bd':gold,2);
    c.save();c.shadowColor='#211724';c.shadowBlur=5;
-   if(!air){
-     label('屏息时间耗尽',mid,247,36,white,'center');
+   if(!air||!G.hp){
+     label(air?'被丧尸拖住了':'屏息时间耗尽',mid,247,36,white,'center');
      label('按 R 回到入水点',mid,288,18,gold,'center')
+   }else if(repair){
+     repairPanel(mid);
+   }else if(grabbed){
+     label('被抓住了',mid,128,24,'#ffc6ad','center')
    }else if(finish){
      if(t-finish<7 && x>3250)label('发现废弃海底实验室',mid,126,24,'#ffe9c9','center')
    }else{
      const dir=atan2((gear?1390:262)-y,(gear?3670:676)-x);
      local(x-cam,y-top,1,dir,()=>line(gold,0,114,0,101,-7,104,0,101,7));
-     let msg=t<3.9?'':!gear?'靠近黄色气瓶，穿戴呼吸器':t-wear<3?'面罩已密封 · 开始供氧':t-wear<7?'沿信标下潜，寻找灯光':'';
+     let msg=t<3.9?'':!gear?'靠近黄色气瓶，检查呼吸器':t-wear<3?'面罩已密封 · 开始供氧':t-wear<7?'沿信标下潜，寻找灯光':'';
      if(msg)label(msg,mid,t<6?575:116,19,'#ffe9c9','center')
    }
    c.restore()

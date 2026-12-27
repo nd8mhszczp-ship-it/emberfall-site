@@ -1667,7 +1667,10 @@ function drawHorde(){
     if (z.hp === 0) ctx.globalAlpha = 1 - down;
     ctx.translate(dx + dw / 2, dy + dh);
     ctx.rotate(lean - down * Math.PI * 0.53);
-    ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+    if (z.portPose === 'stop') {
+      ctx.scale(z.s, z.s);
+      drawSlackZombie(ctx, z, 0, false);
+    } else ctx.drawImage(img, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
 }
