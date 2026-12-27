@@ -23,9 +23,9 @@ function drawSlackZombie(ctx, zombie, reach, floating) {
   }
   const w = atlas.width, h = atlas.height;
   ctx.rotate(.055*sway);
+  const rearSlap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1+1.65)),3) : 0;
   limb([[-8,-36],[-19+rearSlap*24,-3-rearSlap*13],[-15+rearSlap*48+reach*57,21-rearSlap*37-reach*36]], '#465d53', 11);
   ctx.drawImage(atlas,w*.21,0,w*.57,h*.60,-24,-95,48,119);
-  const rearSlap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1+1.65)),3) : 0;
   const slap = floating ? Math.pow(Math.max(0,Math.sin(tick*2.1)),3) : 0;
   limb([[7,-37],[12+slap*18,-4-reach*14],[11+slap*36+reach*37,20-slap*35-reach*42]], '#55776a', 12);
   ctx.restore();
