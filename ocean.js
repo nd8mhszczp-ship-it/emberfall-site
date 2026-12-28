@@ -191,14 +191,27 @@ const ocean=(()=>{
    const k=clamp((a-760)/2870,0,1);
    return 510+1440*k*k*(3-2*k)+13*sin(a*.005)+6*sin(a*.009)
  };
- let entryHP;
+ let entryHP,marks=[],tripNote='',tripUntil=0,approach=false;
+ const ladderX=3938,ladderY=1850;
+ const byLadder=()=>gear&&Math.abs(x-ladderX)<153&&y>1815&&G.hp>0;
+ function headHome(){approach=true;drag=null}
+ function board(){
+   vx=vy=0;drag=null;action=false;marks=[];approach=false;keys.clear();Cabin.enter()
+ }
+ function touch(q){
+   if(!q.id){headHome();return}
+   if(hypot(x-q.x,y-q.y)<151){tripNote=Cabin.task(q.id,remaining);tripUntil=t+2}else{tripNote='再游近一些，靠近后按 E 作业';tripUntil=t+2}
+ }
+ let remaining=40;
+
  function reset(landing=false){
    x=landing?P.x-CFG.deckEnd:92;y=landing?P.y-563:-70;vx=148;vy=590;zoom=1;wide=VIEWW;high=621;repair=repairAt=grabAt=nextGrab=0;action=false;grabbed=null;G.hp=entryHP;side=facing=1;angle=0;effort=0;breath.length=0;t=beat=0;air=24;gear=false;finish=wear=0;drag=null;cam=landing?camX-CFG.deckEnd:x-VIEWW*.68;top=-493;
  }
  addEventListener('keydown',e=>{
    keys.add(e.code);
    if(e.code==="KeyE"&&!e.repeat)action=true;
-   if(G.state==='sea' && e.code==='KeyR'&&!e.repeat){harbor.restart();reset()}
+   if(G.state==='sea'&&e.code==='KeyR'&&Cabin.outside){headHome();return}
+   if(G.state==='sea' && e.code==='KeyR'&&!e.repeat){approach=false;marks=[];harbor.restart();reset()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
  addEventListener('blur',()=>{keys.clear();drag=null});
@@ -206,6 +219,10 @@ const ocean=(()=>{
  addEventListener('pointerdown',e=>{
    if(G.state==='sea'&&repair){
      if(Math.abs(e.clientX/SC-VIEWW/2)<130&&Math.abs(e.clientY/SC-477)<35) action=true;
+   }else if(G.state==='sea'&&gear&&G.hp>0){
+     const hit=marks.find(q=>Math.abs(e.clientX/SC-q.u)<q.w/2&&Math.abs(e.clientY/SC-q.v)<29);
+     if(hit){touch(hit);return}
+     approach=false;steer(e)
    }else steer(e)
  });
  addEventListener('pointermove',e=>{if(drag)steer(e)});
@@ -510,7 +527,7 @@ const ocean=(()=>{
      })
    }
    if(cam+wide<3140||cam>5960)return;
-   drawLaboratory();
+   drawLaboratory();if(Cabin.outside)CabinArt.outside(c,Cabin.state,t);
 
  }
  // Coordinates in the side elevation are measured from the upper left of LAB 04.
@@ -636,7 +653,13 @@ const ocean=(()=>{
      plate(430,-31,14,16,'#a5b1b5',2);
      disk(456,-26,7,'#98503b');line('#402e2b',1,450,-26,462,-26);
      pipe([610,4,610,-37],6);oval(610,-37,13,6,'#52616f');
-     searchLight(11,11,.77);searchLight(747,79,-.79);
+     if(Cabin.outside){
+       const s=Cabin.state,lights=Station.systems(s).lamp;
+       if(!lights||s.red){
+         for(let i=0;i<5;i++)disk(250+103*i,82,20,s.red&&lights?'#943934':'#24465a');
+         box(27,46,62,42,'#183649db');box(112,46,38,30,'#183649db')
+       }else{searchLight(11,11,.77);searchLight(747,79,-.79)}
+     }else{searchLight(11,11,.77);searchLight(747,79,-.79)}
      plate(216,bed(240)-32,52,32,'#725d45',1);
      for(let i=0;i<3;i++)line('#342f2d',1,217,bed(240)-8-i*8,267,bed(240)-8-i*8);
      for(let a of [226,258])line('#2f3332',3,a,bed(240)-32,a,bed(240));
@@ -716,6 +739,23 @@ const ocean=(()=>{
    G.flash=Math.max(0,G.flash-dt);
    let ax=+key.r-key.l,ay=+(keys.has('KeyS')||keys.has('ArrowDown'))-(keys.has('KeyW')||keys.has('ArrowUp'));
    if(drag){ax=drag[0]/zoom+cam-x;ay=drag[1]/zoom+top-y;if(hypot(ax,ay)<18)ax=ay=0}
+   if(Cabin.outside){
+     remaining=Cabin.excursion(dt);if(G.state!=='sea')return;
+     if(!G.hp){Station.finish(Cabin.state,'没能游回来','你在月池外遇到了走尸。');board();return}
+   }
+   if(gear&&action&&G.hp>0&&finish){
+     if(byLadder()&&Math.abs(x-ladderX)<32){board();return}
+     const q=marks.find(q=>q.id&&hypot(x-q.x,y-q.y)<151);
+     if(q){touch(q);action=false;if(G.state!=='sea')return}
+     else if(x>3080&&x<5800)headHome()
+   }
+   if(approach&&gear){
+     if(byLadder()&&Math.abs(x-ladderX)<32){board();return}
+     if(y<1818){ax=x>3590?-5100:Math.max(-60,3575-x);ay=1855-y;
+       if(x>5475&&y>1220){ax=5580-x;ay=1900-y}
+       else if(x>3595&&y>1250&&y<1815)ay=-1450;
+     }else{ax=ladderX-x;ay=ladderY-y}
+   }
    let len=hypot(ax,ay)||1, speed=gear?(keys.has('Space')?345:222):158;
    if(air>0&&G.hp>0){
      if(!gear)air=Math.max(0,air-dt);
@@ -727,8 +767,10 @@ const ocean=(()=>{
        vx+=(ax/len*surge-vx)*dt*dragRate;
        vy+=(ay/len*surge+sin(t*2)*7-vy)*dt*dragRate
      }
-     const nextX=Math.max(72,gear?x+vx*dt:Math.min(837,x+vx*dt));
-     const nextY=clamp(y+vy*dt,t<.34?-85:90,floor(nextX)-85);
+     const nextX=clamp(gear?x+vx*dt:Math.min(837,x+vx*dt),Cabin.outside?3020:72,6150);
+     const nextY=clamp(y+vy*dt,Cabin.outside?940:t<.34?-85:90,floor(nextX)-85);
+     if(Cabin.outside&&x<3026&&ax<0){tripNote='安全绳已放到尽头 · R 返回月池';tripUntil=t+2}
+     if(Cabin.outside&&y<945&&ay<0){tripNote='驻站后上浮需先进入后舱减压';tripUntil=t+2}
      ({x,y}=labCollision(x,y,nextX,nextY));
      // Tuck before reversing instead of flipping the extended body in one frame.
      const targetSide=Math.abs(ax)>.01?Math.sign(ax):side;
@@ -802,12 +844,29 @@ const ocean=(()=>{
    shade.addColorStop(1,(!gear&&air<9)||grabbed?'#54140ed9':'#09172a68');
    box(0,0,VIEWW,621,shade);
    drawHUD();
+   marks=[];
+   if(gear&&G.hp>0&&(finish||Cabin.outside)){
+     const show=(a,b,title,id,w=135,raise=0)=>{
+       let u=(a-cam)*zoom,v=(b-top)*zoom+raise;
+       if(u<0||u>VIEWW||v<0||v>618)return;
+       u=clamp(u,w/2+4,VIEWW-w/2-4);v=clamp(v,97,596);
+       const close=id?hypot(x-a,y-b)<151:byLadder();
+       marks.push({x:a,y:b,u,v,w,id});box(u-w/2,v-22,w,44,close?'#ffc560':'#0a1d2edd',7);
+       label((close?'E  ':'')+title,u,v+6,15,close?ink:white,'center')
+     };
+     show(ladderX,ladderY,byLadder()?'爬进月池':approach?'正在靠近…':'游向入口','',134,54);
+     if(Cabin.outside){
+       show(4280,1850,'搜寻木箱','scrap',124,49);show(4710,1845,'鱼叉捕鱼','fish',124,49);
+       show(4690,1153,'维护软管','fixhose');show(5160,1130,'检修电缆','fixcable');
+       label(t<tripUntil?tripNote:'出舱余气 '+remaining.toFixed(1)+' 分钟  ·  R 导航返舱',VIEWW/2,47,16,remaining<8?'#ffb08a':white,'center');
+     }
+   }
    const mid=VIEWW/2,bw=Math.min(220,VIEWW*.62),left=VIEWW-bw-26;
    if(t<.6)return;
    box(left-4,48,bw+8,42,'rgba(45,30,35,.76)',7);
-   label(gear?'呼吸器 · 供氧正常':'屏息  '+Math.ceil(air)+' 秒',left+8,68,14,'#ffecc9');
-   label((y/70).toFixed(1)+' m',left+bw-8,68,14,'#ffecc9','right');
-   box(left+8,76,(bw-16)*(gear?1:air/24),5,gear?'#96c8bd':gold,2);
+   label(Cabin.outside?'作业气瓶 · '+remaining.toFixed(1)+' 分':gear?'呼吸器 · 供氧正常':'屏息  '+Math.ceil(air)+' 秒',left+8,68,14,'#ffecc9');
+   label((y/92.5).toFixed(1)+' m',left+bw-8,68,14,'#ffecc9','right');
+   box(left+8,76,(bw-16)*(Cabin.outside?remaining/40:gear?1:air/24),5,gear?'#96c8bd':gold,2);
    c.save();c.shadowColor='#211724';c.shadowBlur=5;
    if(!air||!G.hp){
      label(air?'被丧尸拖住了':'屏息时间耗尽',mid,247,36,white,'center');
@@ -817,7 +876,7 @@ const ocean=(()=>{
    }else if(grabbed){
      label('被抓住了',mid,128,24,'#ffc6ad','center')
    }else if(finish){
-     if(t-finish<3 && x>3250)label('发现废弃海底实验室',mid,574,19,'#ffe9c9','center')
+     if(!Cabin.outside&&x>3150&&!approach&&!byLadder())label('LAB 04　·　按 E 沿左侧游到舱底梯口',mid,596,17,'#ffe9c9','center')
    }else{
      const dir=atan2((gear?1390:262)-y,(gear?3670:676)-x);
      local((x-cam)*zoom,(y-top)*zoom,zoom,dir,()=>line(gold,0,114,0,101,-7,104,0,101,7));
@@ -826,6 +885,12 @@ const ocean=(()=>{
    }
    c.restore()
  }
+ frame.depart=()=>{
+   if(!frame.started){frame.started=true;entryHP=G.hp;harbor.start(true);reset()}
+   gear=true;t=12;wear=0;finish=1;vx=vy=0;action=false;drag=null;keys.clear();approach=false;
+   x=ladderX;y=1850;cam=x-VIEWW*.36/.45;top=1510-310/.45;zoom=.45;air=24;marks=[];tripUntil=0;
+   document.querySelector('#hud p').textContent='WASD 游泳 · E 作业 · R 返舱'
+ };
  frame.surface=()=>{
    c=ctx;cam=camX-CFG.deckEnd;top=-493;t=0;wide=VIEWW;high=621;
    c.save();c.translate(-cam,493);c.beginPath();c.rect(cam,0,VIEWW,128);c.clip();
